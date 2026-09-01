@@ -203,6 +203,60 @@ describe('submitTrioRound', () => {
   });
 });
 
+describe('the submitted gate ignores expectedTrioCount', () => {
+  it('still closes the round when the counter is inflated', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      const trios = await seedLobby(instance, 3);
+      expectOk(await instance.startRound1());
+
+      // The counter disagrees with the rows. The rows are the work.
+      state.storage.sql.exec('UPDATE sessions SET expectedTrioCount = 99');
+
+      for (const trioId of trios.slice(0, 2)) {
+        expect(expectOk(await instance.submitTrioRound({ trioId, by: 'trio' })).phase).toBe('live');
+      }
+      const last = expectOk(await instance.submitTrioRound({ trioId: trios[2]!, by: 'trio' }));
+
+      expect(last.phase).toBe('auditing');
+      expect(last.expectedTrioCount).toBe(99);
+      expect(await state.storage.getAlarm()).toBeNull();
+    });
+  });
+
+  it('does not close the round early when the counter is deflated', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      const trios = await seedLobby(instance, 3);
+      expectOk(await instance.startRound1());
+
+      state.storage.sql.exec('UPDATE sessions SET expectedTrioCount = 1');
+
+      const first = expectOk(await instance.submitTrioRound({ trioId: trios[0]!, by: 'trio' }));
+      expect(first.phase).toBe('live');
+      expect(first.submittedCount).toBe(1);
+      expect(await state.storage.getAlarm()).not.toBeNull();
+
+      expectOk(await instance.submitTrioRound({ trioId: trios[1]!, by: 'trio' }));
+      expect(expectOk(await instance.getPublicState()).phase).toBe('live');
+
+      expect(expectOk(await instance.submitTrioRound({ trioId: trios[2]!, by: 'trio' })).phase).toBe('auditing');
+    });
+  });
+
+  it('counts a late trio as outstanding even though it enrolled mid-round', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      const trios = await seedLobby(instance, 2);
+      expectOk(await instance.startRound1());
+      state.storage.sql.exec('UPDATE sessions SET lateJoinOpen = 1');
+      const late = expectOk(await instance.enrolTrio({ name: 'Late trio' }));
+
+      for (const trioId of trios) {
+        expect(expectOk(await instance.submitTrioRound({ trioId, by: 'trio' })).phase).toBe('live');
+      }
+      expect(expectOk(await instance.submitTrioRound({ trioId: late.trioId, by: 'trio' })).phase).toBe('auditing');
+    });
+  });
+});
+
 describe('onAlarm', () => {
   it('auto-submits everyone outstanding and moves to auditing', async () => {
     await withObject(freshObject(), async (instance, state) => {

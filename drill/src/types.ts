@@ -12,7 +12,8 @@
 
 /* -- Unions from §8 and §9 ------------------------------------------------ */
 
-export type Phase = 'lobby' | 'live' | 'auditing' | 'released' | 'complete';
+/** A session ends at 'released' with round 2; nothing transitions past it. */
+export type Phase = 'lobby' | 'live' | 'auditing' | 'released';
 export type Round = 1 | 2;
 export type SubmittedBy = 'trio' | 'timer';
 export type FlagSource = 'tap' | 'typed';

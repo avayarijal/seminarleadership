@@ -1,4 +1,13 @@
 /**
+ * Migration policy.
+ *
+ * Schema is applied with CREATE TABLE IF NOT EXISTS and there is no ALTER path. This is
+ * deliberate. A session lives about thirty minutes and is created fresh for each run, so
+ * a schema change is handled by creating a new session, never by migrating an existing
+ * one. Objects created before a schema change are abandoned, not upgraded.
+ */
+
+/**
  * SQLite schema for one session.
  *
  * Every statement is CREATE ... IF NOT EXISTS, so applying this to an object that
@@ -22,7 +31,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   joinCode            TEXT    NOT NULL,
   presenterKey        TEXT    NOT NULL,
   signingSecret       TEXT    NOT NULL,          -- HMAC key; tokens are signed, never stored
-  phase               TEXT    NOT NULL CHECK (phase IN ('lobby', 'live', 'auditing', 'released', 'complete')),
+  -- A session ends at 'released' with round 2. There is no terminal phase beyond it.
+  phase               TEXT    NOT NULL CHECK (phase IN ('lobby', 'live', 'auditing', 'released')),
   round               INTEGER NOT NULL CHECK (round IN (1, 2)),
   round1Seconds       INTEGER NOT NULL,
   round2Seconds       INTEGER NOT NULL,

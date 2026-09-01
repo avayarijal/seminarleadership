@@ -64,6 +64,7 @@ export interface SubmissionOutcome {
   alreadySubmitted: boolean;
   phase: Phase;
   submittedCount: number;
+  /** Trios enrolled. Never used to decide whether the round is over. */
   expectedTrioCount: number;
 }
 
@@ -167,8 +168,16 @@ export class SessionObject extends DurableObject<Env> {
     return Number(row['n']);
   }
 
-  private roundCount(round: Round): number {
-    const row = this.sql.exec('SELECT count(*) AS n FROM trio_rounds WHERE round = ?', round).one();
+  /**
+   * The gate on "has everyone submitted". It counts unsubmitted rows for the round
+   * rather than comparing a tally against sessions.expectedTrioCount: the rows are
+   * the work, the counter is only a display, and a disagreement between the two must
+   * not be able to end a round early or hold one open.
+   */
+  private outstandingCount(round: Round): number {
+    const row = this.sql
+      .exec('SELECT count(*) AS n FROM trio_rounds WHERE round = ? AND submittedAt IS NULL', round)
+      .one();
     return Number(row['n']);
   }
 
@@ -410,11 +419,10 @@ export class SessionObject extends DurableObject<Env> {
       );
     }
 
-    const submitted = this.submittedCount(session.round);
-    const outstanding = this.roundCount(session.round);
+    const outstanding = this.outstandingCount(session.round);
     let phase: Phase = session.phase;
 
-    if (submitted >= outstanding) {
+    if (outstanding === 0) {
       phase = 'auditing';
       this.sql.exec("UPDATE sessions SET phase = 'auditing' WHERE id = ?", session.id);
       await this.ctx.storage.deleteAlarm();
@@ -426,8 +434,8 @@ export class SessionObject extends DurableObject<Env> {
       submittedBy,
       alreadySubmitted,
       phase,
-      submittedCount: submitted,
-      expectedTrioCount: outstanding,
+      submittedCount: this.submittedCount(session.round),
+      expectedTrioCount: session.expectedTrioCount,
     });
   }
 
