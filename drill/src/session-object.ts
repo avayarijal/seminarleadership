@@ -516,6 +516,12 @@ export class SessionObject extends DurableObject<Env> {
   /**
    * Timer expiry is a session-level event (§9). Idempotent: an alarm that arrives
    * after the phase already moved on does nothing at all.
+   *
+   * This method owns no writes of its own. It selects who is outstanding and hands
+   * each one to submitTrioRound, so the timer path and a trio's own submit are the
+   * same path. Every rule that method enforces — and everything later phases add to
+   * it, such as event broadcast and audit queueing — applies to the timer too, which
+   * carries most of the trios.
    */
   async onAlarm(): Promise<AlarmOutcome> {
     const session = this.readSession();
@@ -524,24 +530,38 @@ export class SessionObject extends DurableObject<Env> {
       return { phase: session.phase, round: session.round, autoSubmitted: 0 };
     }
 
+    // Enrolment order, the same rule used everywhere else, so a run is reproducible.
     const outstanding = this.sql
-      .exec('SELECT trioId FROM trio_rounds WHERE round = ? AND submittedAt IS NULL', session.round)
+      .exec(
+        `SELECT t.id AS trioId FROM trio_rounds r
+           JOIN trios t ON t.id = r.trioId
+          WHERE r.round = ? AND r.submittedAt IS NULL
+          ORDER BY t.createdAt ASC, t.rowid ASC`,
+        session.round,
+      )
       .toArray();
 
-    const now = Date.now();
+    let autoSubmitted = 0;
     for (const row of outstanding) {
-      this.sql.exec(
-        "UPDATE trio_rounds SET submittedAt = ?, submittedBy = 'timer' WHERE trioId = ? AND round = ? AND submittedAt IS NULL",
-        now,
-        String(row['trioId']),
-        session.round,
-      );
+      const submitted = await this.submitTrioRound({ trioId: String(row['trioId']), by: 'timer' });
+      if (submitted.ok && !submitted.value.alreadySubmitted) autoSubmitted += 1;
     }
 
-    this.sql.exec("UPDATE sessions SET phase = 'auditing' WHERE id = ?", session.id);
-    await this.ctx.storage.deleteAlarm();
+    // The last submission moves the phase itself. This covers the one case it cannot:
+    // an expiry with nothing outstanding, where no submit ran to make the transition.
+    // Reading the phase back means it happens exactly once, never once per trio.
+    const after = this.readSession();
+    if (after && after.phase === 'live') {
+      this.sql.exec("UPDATE sessions SET phase = 'auditing' WHERE id = ?", after.id);
+      await this.ctx.storage.deleteAlarm();
+    }
 
-    return { phase: 'auditing', round: session.round, autoSubmitted: outstanding.length };
+    const settled = this.readSession();
+    return {
+      phase: settled?.phase ?? 'auditing',
+      round: session.round,
+      autoSubmitted,
+    };
   }
 
   override async alarm(): Promise<void> {

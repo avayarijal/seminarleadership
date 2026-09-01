@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultInput, expectErr, expectOk, freshObject, scenarioCounts, seedLobby, withObject } from './helpers';
+import { SessionObject } from '../src/session-object';
 
 describe('createSession', () => {
   it('starts in the lobby, round 1, with no trios and late joining closed', async () => {
@@ -300,6 +301,68 @@ describe('onAlarm', () => {
       expect((await instance.onAlarm()).autoSubmitted).toBe(2);
       expect((await instance.onAlarm()).autoSubmitted).toBe(0);
       expect(expectOk(await instance.getPublicState()).phase).toBe('auditing');
+    });
+  });
+});
+
+describe('the alarm has one write path', () => {
+  it('holds no write to trio_rounds of its own', () => {
+    const source = SessionObject.prototype.onAlarm.toString();
+
+    // Guards against the assertion passing on an empty or elided source.
+    expect(source.length).toBeGreaterThan(200);
+    expect(source).toContain('submitTrioRound');
+
+    expect(source).not.toMatch(/UPDATE\s+trio_rounds/i);
+    expect(source).not.toMatch(/INSERT\s+INTO\s+trio_rounds/i);
+    expect(source).not.toMatch(/DELETE\s+FROM\s+trio_rounds/i);
+  });
+
+  it('respects a rule that lives in submitTrioRound', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      const trios = await seedLobby(instance, 2);
+      expectOk(await instance.startRound1());
+      expectOk(
+        await instance.createFlag({ trioId: trios[0]!, claim: 'still typing', evidence: '', source: 'typed' }),
+      );
+
+      // The evidence rule is enforced inside submitTrioRound: a deliberate submit is
+      // refused while that flag is blank.
+      expect(expectErr(await instance.submitTrioRound({ trioId: trios[0]!, by: 'trio' })).code).toBe(
+        'flags_missing_evidence',
+      );
+
+      // The timer goes through the same method and is exempt (D9), so the alarm
+      // submits it anyway. If that branch ever stops being timer-only, this fails.
+      const outcome = await instance.onAlarm();
+      expect(outcome.autoSubmitted).toBe(2);
+      expect(outcome.phase).toBe('auditing');
+
+      const rows = state.storage.sql
+        .exec('SELECT submittedBy FROM trio_rounds WHERE round = 1')
+        .toArray()
+        .map((row) => String(row['submittedBy']));
+      expect(rows).toEqual(['timer', 'timer']);
+    });
+  });
+
+  it('moves the phase exactly once, not once per trio', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 5);
+      expectOk(await instance.startRound1());
+
+      const outcome = await instance.onAlarm();
+      expect(outcome.autoSubmitted).toBe(5);
+      expect(outcome.phase).toBe('auditing');
+
+      // One phase value, one cleared alarm, five submitted rows.
+      const phase = String(state.storage.sql.exec('SELECT phase FROM sessions').one()['phase']);
+      expect(phase).toBe('auditing');
+      expect(await state.storage.getAlarm()).toBeNull();
+      const submitted = state.storage.sql
+        .exec("SELECT count(*) AS n FROM trio_rounds WHERE round = 1 AND submittedBy = 'timer'")
+        .one();
+      expect(Number(submitted['n'])).toBe(5);
     });
   });
 });
