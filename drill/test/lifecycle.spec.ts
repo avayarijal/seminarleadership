@@ -1,0 +1,333 @@
+import { describe, expect, it } from 'vitest';
+import { defaultInput, expectErr, expectOk, freshObject, scenarioCounts, seedLobby, withObject } from './helpers';
+
+describe('createSession', () => {
+  it('starts in the lobby, round 1, with no trios and late joining closed', async () => {
+    await withObject(freshObject(), async (instance) => {
+      const created = expectOk(await instance.createSession(defaultInput));
+      expect(created.joinCode).toHaveLength(5);
+      expect(created.presenterKey).toHaveLength(32);
+      expect(created.presenterToken).toContain('.');
+
+      const state = expectOk(await instance.getPublicState());
+      expect(state).toMatchObject({ phase: 'lobby', round: 1, expectedTrioCount: 0, lateJoinOpen: false });
+      expect(state.endsAt).toBeNull();
+    });
+  });
+
+  it('refuses a second session in the same object', async () => {
+    await withObject(freshObject(), async (instance) => {
+      expectOk(await instance.createSession(defaultInput));
+      expect(expectErr(await instance.createSession(defaultInput)).code).toBe('already_exists');
+    });
+  });
+});
+
+describe('enrolTrio', () => {
+  it('rejects a duplicate name, ignoring case and surrounding space', async () => {
+    await withObject(freshObject(), async (instance) => {
+      expectOk(await instance.createSession(defaultInput));
+      expectOk(await instance.enrolTrio({ name: 'Kōwhai' }));
+      expect(expectErr(await instance.enrolTrio({ name: '  kōwhai ' })).code).toBe('duplicate_name');
+      expect(expectErr(await instance.enrolTrio({ name: '   ' })).code).toBe('invalid_name');
+    });
+  });
+
+  it('does not create a TrioRound while still in the lobby', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 3);
+      expect(scenarioCounts(state, 1)).toEqual({});
+      expect(expectOk(await instance.getPublicState()).expectedTrioCount).toBe(3);
+    });
+  });
+});
+
+describe('resumeTrio', () => {
+  it('returns the trio for a known code and a typed error for an unknown one', async () => {
+    await withObject(freshObject(), async (instance) => {
+      expectOk(await instance.createSession(defaultInput));
+      const enrolled = expectOk(await instance.enrolTrio({ name: 'Miro' }));
+
+      const resumed = expectOk(await instance.resumeTrio({ resumeCode: enrolled.resumeCode.toLowerCase() }));
+      expect(resumed.trioId).toBe(enrolled.trioId);
+      expect(resumed.name).toBe('Miro');
+
+      const failure = expectErr(await instance.resumeTrio({ resumeCode: 'ZZZZ' }));
+      expect(failure.code).toBe('not_found');
+      expect(failure.status).toBe(404);
+    });
+  });
+});
+
+describe('startRound1', () => {
+  it('refuses when no trios are enrolled', async () => {
+    await withObject(freshObject(), async (instance) => {
+      expectOk(await instance.createSession(defaultInput));
+      expect(expectErr(await instance.startRound1()).code).toBe('no_trios');
+    });
+  });
+
+  it('goes live, sets an absolute end time, and schedules the alarm for it', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 3);
+      const started = expectOk(await instance.startRound1());
+
+      expect(started.phase).toBe('live');
+      expect(started.round).toBe(1);
+      expect(started.endsAt - started.startedAt).toBe(480 * 1000);
+      expect(started.expectedTrioCount).toBe(3);
+      expect(await state.storage.getAlarm()).toBe(started.endsAt);
+    });
+  });
+
+  it('deals 9 trios across 3 scenarios exactly evenly', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 9);
+      expectOk(await instance.startRound1());
+      expect(Object.values(scenarioCounts(state, 1)).sort()).toEqual([3, 3, 3]);
+    });
+  });
+
+  it('deals 10 trios as evenly as 3 scenarios allow', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 10);
+      expectOk(await instance.startRound1());
+      expect(Object.values(scenarioCounts(state, 1)).sort()).toEqual([3, 3, 4]);
+    });
+  });
+
+  it('gives every trio exactly one round-1 TrioRound', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 7);
+      const started = expectOk(await instance.startRound1());
+      expect(started.assignments).toHaveLength(7);
+      const rows = state.storage.sql.exec('SELECT count(*) AS n FROM trio_rounds WHERE round = 1').one();
+      expect(Number(rows['n'])).toBe(7);
+    });
+  });
+});
+
+describe('trio ordering', () => {
+  it('keeps enrolment order even when many trios enrol in the same millisecond', async () => {
+    await withObject(freshObject(), async (instance) => {
+      const expected = Array.from({ length: 12 }, (_, i) => `Trio ${i + 1}`);
+      expectOk(await instance.createSession(defaultInput));
+      for (const name of expected) expectOk(await instance.enrolTrio({ name }));
+
+      const started = expectOk(await instance.startRound1());
+      expect(started.assignments.map((a) => a.trioName)).toEqual(expected);
+      expect(expectOk(await instance.getPresenterState()).trioNames).toEqual(expected);
+    });
+  });
+});
+
+describe('late joining', () => {
+  it('is closed during live unless lateJoinOpen is set', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 3);
+      expectOk(await instance.startRound1());
+
+      const closed = expectErr(await instance.enrolTrio({ name: 'Latecomer' }));
+      expect(closed.code).toBe('enrolment_closed');
+      expect(closed.status).toBe(409);
+
+      state.storage.sql.exec('UPDATE sessions SET lateJoinOpen = 1');
+      const late = expectOk(await instance.enrolTrio({ name: 'Latecomer' }));
+      expect(late.scenarioId).not.toBeNull();
+    });
+  });
+
+  it('deals a late trio the scenario currently held by the fewest trios', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 9);
+      expectOk(await instance.startRound1());
+      state.storage.sql.exec('UPDATE sessions SET lateJoinOpen = 1');
+
+      // Thin one scenario out to two trios, leaving the other two on three.
+      const victim = state.storage.sql
+        .exec("SELECT id, scenarioId FROM trio_rounds WHERE round = 1 AND scenarioId = 'kereru' LIMIT 1")
+        .one();
+      state.storage.sql.exec('DELETE FROM trio_rounds WHERE id = ?', String(victim['id']));
+      expect(scenarioCounts(state, 1)['kereru']).toBe(2);
+
+      const late = expectOk(await instance.enrolTrio({ name: 'Late trio' }));
+      expect(late.scenarioId).toBe('kereru');
+      expect(scenarioCounts(state, 1)['kereru']).toBe(3);
+    });
+  });
+
+  it('counts a late trio in expectedTrioCount', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 3);
+      expectOk(await instance.startRound1());
+      state.storage.sql.exec('UPDATE sessions SET lateJoinOpen = 1');
+      expectOk(await instance.enrolTrio({ name: 'Late trio' }));
+
+      expect(expectOk(await instance.getPresenterState()).expectedTrioCount).toBe(4);
+    });
+  });
+});
+
+describe('submitTrioRound', () => {
+  it('is idempotent: a second submit keeps the first time and author', async () => {
+    await withObject(freshObject(), async (instance) => {
+      const trios = await seedLobby(instance, 2);
+      expectOk(await instance.startRound1());
+
+      const first = expectOk(await instance.submitTrioRound({ trioId: trios[0]!, by: 'trio' }));
+      expect(first.alreadySubmitted).toBe(false);
+
+      const second = expectOk(await instance.submitTrioRound({ trioId: trios[0]!, by: 'timer' }));
+      expect(second.alreadySubmitted).toBe(true);
+      expect(second.submittedAt).toBe(first.submittedAt);
+      expect(second.submittedBy).toBe('trio');
+    });
+  });
+
+  it('moves to auditing and cancels the alarm once every trio has submitted', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      const trios = await seedLobby(instance, 3);
+      expectOk(await instance.startRound1());
+
+      for (const trioId of trios.slice(0, 2)) {
+        const partial = expectOk(await instance.submitTrioRound({ trioId, by: 'trio' }));
+        expect(partial.phase).toBe('live');
+      }
+      expect(await state.storage.getAlarm()).not.toBeNull();
+
+      const last = expectOk(await instance.submitTrioRound({ trioId: trios[2]!, by: 'trio' }));
+      expect(last.phase).toBe('auditing');
+      expect(last.submittedCount).toBe(3);
+      expect(await state.storage.getAlarm()).toBeNull();
+    });
+  });
+});
+
+describe('onAlarm', () => {
+  it('auto-submits everyone outstanding and moves to auditing', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      const trios = await seedLobby(instance, 3);
+      expectOk(await instance.startRound1());
+      expectOk(await instance.submitTrioRound({ trioId: trios[0]!, by: 'trio' }));
+
+      const outcome = await instance.onAlarm();
+      expect(outcome.phase).toBe('auditing');
+      expect(outcome.autoSubmitted).toBe(2);
+
+      const byTimer = state.storage.sql
+        .exec("SELECT count(*) AS n FROM trio_rounds WHERE round = 1 AND submittedBy = 'timer'")
+        .one();
+      expect(Number(byTimer['n'])).toBe(2);
+    });
+  });
+
+  it('does nothing when every trio already submitted and the phase has moved on', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      const trios = await seedLobby(instance, 2);
+      expectOk(await instance.startRound1());
+      for (const trioId of trios) expectOk(await instance.submitTrioRound({ trioId, by: 'trio' }));
+
+      const before = state.storage.sql.exec('SELECT id, submittedAt, submittedBy FROM trio_rounds ORDER BY id').toArray();
+
+      const outcome = await instance.onAlarm();
+      expect(outcome.autoSubmitted).toBe(0);
+      expect(outcome.phase).toBe('auditing');
+
+      const after = state.storage.sql.exec('SELECT id, submittedAt, submittedBy FROM trio_rounds ORDER BY id').toArray();
+      expect(after).toEqual(before);
+    });
+  });
+
+  it('is safe to fire twice', async () => {
+    await withObject(freshObject(), async (instance) => {
+      await seedLobby(instance, 2);
+      expectOk(await instance.startRound1());
+
+      expect((await instance.onAlarm()).autoSubmitted).toBe(2);
+      expect((await instance.onAlarm()).autoSubmitted).toBe(0);
+      expect(expectOk(await instance.getPublicState()).phase).toBe('auditing');
+    });
+  });
+});
+
+describe('releaseReports', () => {
+  it('records the release time and moves to released', async () => {
+    await withObject(freshObject(), async (instance) => {
+      await seedLobby(instance, 2);
+      expectOk(await instance.startRound1());
+      await instance.onAlarm();
+
+      const released = expectOk(await instance.releaseReports());
+      expect(released.round).toBe(1);
+      expect(released.reportsReleasedAt).toBeGreaterThan(0);
+      expect(expectOk(await instance.getPublicState()).phase).toBe('released');
+    });
+  });
+});
+
+describe('startRound2', () => {
+  it('clears reportsReleasedAt, re-arms the clock, and gives every trio a fresh round', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 4);
+      expectOk(await instance.startRound1());
+      await instance.onAlarm();
+      const released = expectOk(await instance.releaseReports());
+      expect(expectOk(await instance.getPublicState()).reportsReleasedAt).toBe(released.reportsReleasedAt);
+
+      const round2 = expectOk(await instance.startRound2());
+      expect(round2.round).toBe(2);
+      expect(round2.endsAt - round2.startedAt).toBe(360 * 1000);
+
+      const state2 = expectOk(await instance.getPublicState());
+      expect(state2.reportsReleasedAt).toBeNull();
+      expect(state2.phase).toBe('live');
+      expect(state2.submittedCount).toBe(0);
+      expect(await state.storage.getAlarm()).toBe(round2.endsAt);
+
+      expect(scenarioCounts(state, 2)).toEqual({ rimu: 4 });
+    });
+  });
+
+  it('issues a fresh coach budget rather than carrying round 1 over (G4)', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      const trios = await seedLobby(instance, 2);
+      expectOk(await instance.startRound1());
+      state.storage.sql.exec('UPDATE trio_rounds SET coachRemaining = 0 WHERE round = 1');
+      await instance.onAlarm();
+      expectOk(await instance.releaseReports());
+      expectOk(await instance.startRound2());
+
+      const budgets = state.storage.sql
+        .exec('SELECT coachRemaining FROM trio_rounds WHERE round = 2')
+        .toArray()
+        .map((row) => Number(row['coachRemaining']));
+      expect(budgets).toEqual([3, 3]);
+      expect(trios).toHaveLength(2);
+    });
+  });
+
+  it('includes a trio that never submitted in round 1', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      const trios = await seedLobby(instance, 3);
+      expectOk(await instance.startRound1());
+      expectOk(await instance.submitTrioRound({ trioId: trios[0]!, by: 'trio' }));
+      await instance.onAlarm();
+      expectOk(await instance.releaseReports());
+      expectOk(await instance.startRound2());
+
+      const rows = state.storage.sql.exec('SELECT trioId FROM trio_rounds WHERE round = 2').toArray();
+      expect(rows.map((row) => String(row['trioId'])).sort()).toEqual([...trios].sort());
+    });
+  });
+
+  it('refuses a second call', async () => {
+    await withObject(freshObject(), async (instance) => {
+      await seedLobby(instance, 2);
+      expectOk(await instance.startRound1());
+      await instance.onAlarm();
+      expectOk(await instance.releaseReports());
+      expectOk(await instance.startRound2());
+      expect(expectErr(await instance.startRound2()).status).toBe(409);
+    });
+  });
+});

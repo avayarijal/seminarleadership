@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "drill",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-22",
+
+  // One Durable Object per session. SQLite storage backend — see migrations below.
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SESSION",
+        "class_name": "SessionObject"
+      }
+    ]
+  },
+
+  // v1 creates SessionObject as a NEW SQLITE class. A namespace created with the
+  // key-value backend cannot be converted afterwards, so this tag must never be
+  // replayed against a namespace that was created any other way.
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["SessionObject"]
+    }
+  ],
+
+  "observability": {
+    "enabled": true
+  }
+}
