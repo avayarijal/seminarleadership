@@ -16,22 +16,34 @@ export type ErrorCode =
   | 'no_trios'
   | 'no_scenarios'
   | 'already_submitted'
-  | 'round_not_started';
+  | 'round_not_started'
+  | 'flags_missing_evidence';
 
 export interface DrillError {
   readonly code: ErrorCode;
   readonly message: string;
   /** The status §10 gives for this condition. */
   readonly status: 401 | 403 | 404 | 409 | 422;
+  /**
+   * Flags the caller must fix before the request can succeed. Present only on
+   * flags_missing_evidence, so the device can highlight exactly which rows are
+   * incomplete instead of making the trio hunt for them.
+   */
+  readonly flagIds?: readonly string[];
 }
 
 export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: DrillError };
 
 export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 
-export const err = (code: ErrorCode, message: string, status: DrillError['status']): Result<never> => ({
+export const err = (
+  code: ErrorCode,
+  message: string,
+  status: DrillError['status'],
+  flagIds?: readonly string[],
+): Result<never> => ({
   ok: false,
-  error: { code, message, status },
+  error: { code, message, status, ...(flagIds === undefined ? {} : { flagIds }) },
 });
 
 export const unauthenticated = (): Result<never> =>

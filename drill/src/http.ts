@@ -14,7 +14,10 @@ export const errorResponse = (code: string, message: string, status: number): Re
   json({ error: { code, message } }, status);
 
 export const fromError = (error: DrillError): Response =>
-  errorResponse(error.code, error.message, error.status);
+  json(
+    { error: { code: error.code, message: error.message, ...(error.flagIds ? { flagIds: error.flagIds } : {}) } },
+    error.status,
+  );
 
 /** Maps a Result onto §10's response shapes. */
 export const fromResult = <T>(result: Result<T>, status = 200): Response =>

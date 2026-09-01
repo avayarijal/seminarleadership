@@ -245,14 +245,13 @@ describe('phase and submission gates', () => {
     expect((await call('DELETE', `/trios/${a.trioId}/flags/anything`, undefined, a.trioToken)).status).toBe(409);
   });
 
-  it('refuses every operation once the trio has submitted', async () => {
+  it('refuses every WRITE once the trio has submitted', async () => {
     const { a } = await seed();
     const flag = (await (await createFlag(a, { claim: 'c', evidence: 'e', source: 'tap' })).json<{ flag: Flag }>()).flag;
 
     expect((await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken)).status).toBe(200);
 
     for (const [method, path, body] of [
-      ['GET', `/trios/${a.trioId}/flags`, undefined],
       ['POST', `/trios/${a.trioId}/flags`, { claim: 'c2', evidence: 'e', source: 'tap' }],
       ['PATCH', `/trios/${a.trioId}/flags/${flag.id}`, { claim: 'c3' }],
       ['DELETE', `/trios/${a.trioId}/flags/${flag.id}`, undefined],
@@ -263,6 +262,29 @@ describe('phase and submission gates', () => {
     }
   });
 
+  it('still lets a submitted trio read the list it handed in', async () => {
+    const { a } = await seed();
+    await createFlag(a, { claim: 'first claim', evidence: 'first evidence', source: 'tap' });
+    await createFlag(a, { claim: 'second claim', evidence: 'second evidence', source: 'typed' });
+
+    expect((await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken)).status).toBe(200);
+
+    const listed = await listFlags(a);
+    expect(listed.map((flag) => flag.claim)).toEqual(['first claim', 'second claim']);
+  });
+
+  it('lets a trio read its list after the whole session has moved on', async () => {
+    const { sessionId, presenterToken, a, b } = await seed();
+    await createFlag(a, { claim: 'kept', evidence: 'kept evidence', source: 'tap' });
+
+    await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken);
+    await call('POST', `/trios/${b.trioId}/submit`, undefined, b.trioToken);
+    expect((await listFlags(a)).map((flag) => flag.claim)).toEqual(['kept']);
+
+    await call('POST', `/sessions/${sessionId}/release`, undefined, presenterToken);
+    expect((await listFlags(a)).map((flag) => flag.claim)).toEqual(['kept']);
+  });
+
   it('refuses every operation once the session is auditing', async () => {
     const { sessionId, a, b } = await seed();
     await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken);
@@ -271,6 +293,106 @@ describe('phase and submission gates', () => {
     const response = await createFlag(a, { claim: 'c', evidence: 'e', source: 'tap' });
     expect(response.status).toBe(409);
     expect(sessionId).toBeTruthy();
+  });
+});
+
+describe('evidence is required on a deliberate submit, never on the timer', () => {
+  /** Reads submittedAt straight from storage, so the assertion cannot be fooled by a route. */
+  const submittedAtFor = async (sessionId: string, trioId: string): Promise<number | null> =>
+    runInDurableObject(objectFor(sessionId), async (_instance, state) => {
+      const row = state.storage.sql
+        .exec(
+          `SELECT r.submittedAt AS submittedAt FROM trio_rounds r
+             JOIN sessions s ON s.round = r.round
+            WHERE r.trioId = ? LIMIT 1`,
+          trioId,
+        )
+        .one();
+      const value = row['submittedAt'];
+      return value === null ? null : Number(value);
+    });
+
+  it('rejects a manual submit while a flag has no evidence, and does not submit', async () => {
+    const { sessionId, a } = await seed();
+    const complete = (await (await createFlag(a, { claim: 'has evidence', evidence: 'here it is', source: 'tap' })).json<{
+      flag: Flag;
+    }>()).flag;
+    const blank = (await (await createFlag(a, { claim: 'still typing', evidence: '', source: 'typed' })).json<{
+      flag: Flag;
+    }>()).flag;
+
+    const response = await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken);
+    expect(response.status).toBe(422);
+
+    const body = await response.json<{ error: { code: string; message: string; flagIds: string[] } }>();
+    expect(body.error.code).toBe('flags_missing_evidence');
+    expect(body.error.message).toBe("Every flag needs evidence. That's the whole game.");
+    expect(body.error.flagIds).toEqual([blank.id]);
+    expect(body.error.flagIds).not.toContain(complete.id);
+
+    expect(await submittedAtFor(sessionId, a.trioId)).toBeNull();
+  });
+
+  it('counts whitespace-only evidence as missing', async () => {
+    const { a } = await seed();
+    await createFlag(a, { claim: 'spaces', evidence: '   ', source: 'typed' });
+    await createFlag(a, { claim: 'newline', evidence: '\n\t', source: 'typed' });
+
+    const response = await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken);
+    expect(response.status).toBe(422);
+    expect((await response.json<{ error: { flagIds: string[] } }>()).error.flagIds).toHaveLength(2);
+  });
+
+  it('lets the timer submit the very same state', async () => {
+    const { sessionId, a } = await seed();
+    await createFlag(a, { claim: 'has evidence', evidence: 'here it is', source: 'tap' });
+    await createFlag(a, { claim: 'still typing', evidence: '', source: 'typed' });
+
+    expect((await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken)).status).toBe(422);
+
+    // 0:00. D9 takes whatever exists.
+    await runInDurableObject(objectFor(sessionId), async (instance) => {
+      const outcome = await instance.onAlarm();
+      expect(outcome.autoSubmitted).toBeGreaterThan(0);
+    });
+
+    expect(await submittedAtFor(sessionId, a.trioId)).toBeGreaterThan(0);
+
+    // And the half-written flag was captured as it stood.
+    const kept = await listFlags(a);
+    expect(kept.map((flag) => flag.evidence)).toEqual(['here it is', '']);
+  });
+
+  it('lets a direct timer submit through, empty evidence and all', async () => {
+    const { sessionId, a } = await seed();
+    await createFlag(a, { claim: 'still typing', evidence: '', source: 'typed' });
+
+    // onAlarm writes its own UPDATE, so this calls the method directly: the
+    // by === 'timer' branch is the contract, and it must not be gated on evidence.
+    await runInDurableObject(objectFor(sessionId), async (instance) => {
+      const result = await instance.submitTrioRound({ trioId: a.trioId, by: 'timer' });
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.value.submittedBy).toBe('timer');
+        expect(result.value.submittedAt).toBeGreaterThan(0);
+      }
+    });
+  });
+
+  it('accepts a manual submit once every flag carries evidence', async () => {
+    const { sessionId, a } = await seed();
+    await createFlag(a, { claim: 'one', evidence: 'evidence one', source: 'tap' });
+    await createFlag(a, { claim: 'two', evidence: 'evidence two', source: 'typed' });
+
+    const response = await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken);
+    expect(response.status).toBe(200);
+    expect(await response.json<{ submittedBy: string }>()).toMatchObject({ submittedBy: 'trio' });
+    expect(await submittedAtFor(sessionId, a.trioId)).toBeGreaterThan(0);
+  });
+
+  it('accepts a manual submit with no flags at all', async () => {
+    const { a } = await seed();
+    expect((await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken)).status).toBe(200);
   });
 });
 

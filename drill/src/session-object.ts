@@ -452,6 +452,31 @@ export class SessionObject extends DurableObject<Env> {
     const trioRound = rows[0] as { id: string; submittedAt: number | null; submittedBy: SubmittedBy | null } | undefined;
     if (!trioRound) return err('not_found', 'That trio has no round in progress.', 404);
 
+    // A deliberate submit requires every flag to carry evidence — that is the whole
+    // point of the exercise. The timer never applies this: D9 captures whatever exists
+    // at 0:00, and an unfinished flag must not be able to block a trio's submission.
+    if (input.by === 'trio' && trioRound.submittedAt === null) {
+      const incomplete = this.sql
+        .exec(
+          'SELECT id, evidence FROM flags WHERE trioRoundId = ? ORDER BY createdAt ASC, rowid ASC',
+          trioRound.id,
+        )
+        .toArray()
+        // Trimmed in JS, not SQL: SQLite's trim() strips spaces only, so a flag holding
+        // just a newline would slip past a trim(evidence) = '' test.
+        .filter((row) => String(row['evidence']).trim() === '')
+        .map((row) => String(row['id']));
+
+      if (incomplete.length > 0) {
+        return err(
+          'flags_missing_evidence',
+          "Every flag needs evidence. That's the whole game.",
+          422,
+          incomplete,
+        );
+      }
+    }
+
     // Idempotent: an already-submitted round keeps its original time and author.
     const alreadySubmitted = trioRound.submittedAt !== null;
     const submittedAt = alreadySubmitted ? (trioRound.submittedAt as number) : Date.now();
@@ -621,15 +646,13 @@ export class SessionObject extends DurableObject<Env> {
   /* -- flags (§10.3, §8.4) -------------------------------------------------- */
 
   /**
-   * The one gate every flag operation passes through. A flag can be written only
-   * while its own round is running and unsubmitted: §10.3 makes an edit after submit
-   * a 409, and a trio with no round in progress has nothing to write against.
+   * The gate for READING a trio's own round. A trio may read its list at any point
+   * after its round exists, submitted or not: the locked screen shows a trio what it
+   * handed in. Before the round starts there is simply nothing to read.
    */
-  private editableRound(session: SessionRow, trioId: string): Result<{ id: string }> {
+  private readableRound(session: SessionRow, trioId: string): Result<{ id: string; submittedAt: number | null }> {
     const trioRows = this.sql.exec('SELECT id FROM trios WHERE id = ? LIMIT 1', trioId).toArray();
     if (trioRows.length === 0) return err('not_found', 'No such trio in this session.', 404);
-
-    if (session.phase !== 'live') return wrongPhase("'live'", session.phase);
 
     const rows = this.sql
       .exec(
@@ -640,10 +663,23 @@ export class SessionObject extends DurableObject<Env> {
       .toArray();
     const trioRound = rows[0] as { id: string; submittedAt: number | null } | undefined;
     if (!trioRound) return err('round_not_started', 'This trio has no round in progress.', 409);
-    if (trioRound.submittedAt !== null) {
+    return ok(trioRound);
+  }
+
+  /**
+   * The gate for WRITING. Everything the read gate requires, plus: the session is
+   * live and this round is not submitted. §10.3 makes an edit after submit a 409 —
+   * a submitted list is a record, not a draft.
+   */
+  private editableRound(session: SessionRow, trioId: string): Result<{ id: string }> {
+    const readable = this.readableRound(session, trioId);
+    if (!readable.ok) return readable;
+
+    if (session.phase !== 'live') return wrongPhase("'live'", session.phase);
+    if (readable.value.submittedAt !== null) {
       return err('already_submitted', 'This round is already submitted.', 409);
     }
-    return ok({ id: trioRound.id });
+    return ok({ id: readable.value.id });
   }
 
   /**
@@ -676,7 +712,7 @@ export class SessionObject extends DurableObject<Env> {
     const found = this.requireSession();
     if (!found.ok) return found;
 
-    const round = this.editableRound(found.value, input.trioId);
+    const round = this.readableRound(found.value, input.trioId);
     if (!round.ok) return round;
 
     return ok({ flags: this.flagsFor(round.value.id) });
