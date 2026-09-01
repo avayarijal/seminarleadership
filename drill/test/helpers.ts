@@ -4,6 +4,7 @@ import type { SessionObject, CreateSessionInput } from '../src/session-object';
 export const SCENARIOS = ['korimako', 'kereru', 'kokako'];
 
 export const defaultInput: CreateSessionInput = {
+  joinCode: 'ABCDE',
   round1Seconds: 480,
   round2Seconds: 360,
   round1ScenarioIds: SCENARIOS,

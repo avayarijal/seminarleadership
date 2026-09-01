@@ -47,6 +47,28 @@ const canonicalise = (claims: TokenClaims): string =>
     ? JSON.stringify({ role: claims.role, sessionId: claims.sessionId })
     : JSON.stringify({ role: claims.role, sessionId: claims.sessionId, trioId: claims.trioId });
 
+/**
+ * Reads the sessionId out of a token WITHOUT verifying its signature.
+ *
+ * Trio routes carry no session in the URL, so the Worker has to pick a Durable Object
+ * before anyone has checked the signature — and the Worker cannot check it, because the
+ * signing secret never leaves the object (§8.5). This is a routing hint and nothing
+ * more: it decides which object gets to reject the token. The object's verifyTrio is
+ * the only authority on whether the token is real. Never grant anything on this value.
+ */
+export const peekSessionId = (token: string): string | null => {
+  const [encodedPayload] = token.split('.');
+  if (!encodedPayload) return null;
+  try {
+    const claims: unknown = JSON.parse(new TextDecoder().decode(fromBase64Url(encodedPayload)));
+    if (typeof claims !== 'object' || claims === null) return null;
+    const sessionId = (claims as Record<string, unknown>)['sessionId'];
+    return typeof sessionId === 'string' ? sessionId : null;
+  } catch {
+    return null;
+  }
+};
+
 export const mintToken = async (secret: string, claims: TokenClaims): Promise<string> => {
   const payload = canonicalise(claims);
   const key = await importKey(secret);

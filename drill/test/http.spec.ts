@@ -1,0 +1,288 @@
+import { describe, expect, it } from 'vitest';
+import { SELF, env, runInDurableObject } from 'cloudflare:test';
+import type { SessionObject } from '../src/session-object';
+
+const BASE = 'https://drill.test';
+
+const api = (path: string, init: RequestInit = {}): Promise<Response> => SELF.fetch(`${BASE}${path}`, init);
+
+const withToken = (token: string, init: RequestInit = {}): RequestInit => ({
+  ...init,
+  headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Bearer ${token}` },
+});
+
+const jsonBody = (body: unknown): RequestInit => ({
+  body: JSON.stringify(body),
+  headers: { 'content-type': 'application/json' },
+});
+
+const CREATE_BODY = {
+  round1Seconds: 480,
+  round2Seconds: 360,
+  round1ScenarioIds: ['korimako', 'kereru', 'kokako'],
+  round2ScenarioId: 'rimu',
+  round1CoachBudget: 4,
+  round2CoachBudget: 3,
+};
+
+interface Created {
+  sessionId: string;
+  joinCode: string;
+  presenterKey: string;
+  presenterToken: string;
+}
+
+const createSession = async (): Promise<Created> => {
+  const response = await api('/sessions', { method: 'POST', ...jsonBody(CREATE_BODY) });
+  expect(response.status).toBe(201);
+  return response.json<Created>();
+};
+
+const enrol = async (sessionId: string, name: string): Promise<{ trioId: string; trioToken: string; resumeCode: string }> => {
+  const response = await api(`/sessions/${sessionId}/trios`, { method: 'POST', ...jsonBody({ name }) });
+  expect(response.status).toBe(201);
+  return response.json();
+};
+
+const objectFor = (sessionId: string): DurableObjectStub<SessionObject> =>
+  env.SESSION.get(env.SESSION.idFromString(sessionId));
+
+/* ------------------------------------------------------------------------ */
+
+describe('POST /sessions', () => {
+  it('creates a session addressed by its join code', async () => {
+    const created = await createSession();
+
+    expect(created.joinCode).toHaveLength(5);
+    expect(created.presenterKey).toHaveLength(32);
+    // The session id is the object id, so it round-trips through idFromString.
+    expect(created.sessionId).toBe(env.SESSION.idFromName(created.joinCode).toString());
+  });
+
+  it('returns only the four documented fields', async () => {
+    const response = await api('/sessions', { method: 'POST', ...jsonBody(CREATE_BODY) });
+    expect(Object.keys(await response.json<Created>()).sort()).toEqual(
+      ['joinCode', 'presenterKey', 'presenterToken', 'sessionId'].sort(),
+    );
+  });
+
+  it('rejects a malformed JSON body with 422, not 500', async () => {
+    const response = await api('/sessions', {
+      method: 'POST',
+      body: '{not json',
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(response.status).toBe(422);
+    expect((await response.json<{ error: { code: string } }>()).error.code).toBe('malformed_body');
+  });
+
+  it('rejects a body missing the round lengths and budgets', async () => {
+    const response = await api('/sessions', { method: 'POST', ...jsonBody({ round1Seconds: 480 }) });
+    expect(response.status).toBe(422);
+  });
+});
+
+describe('GET /sessions/by-code/:joinCode', () => {
+  it('returns three fields and nothing else, case-insensitively', async () => {
+    const created = await createSession();
+    const response = await api(`/sessions/by-code/${created.joinCode.toLowerCase()}`);
+    const body = await response.json<Record<string, unknown>>();
+
+    expect(response.status).toBe(200);
+    expect(Object.keys(body).sort()).toEqual(['phase', 'round', 'sessionId']);
+    expect(body['sessionId']).toBe(created.sessionId);
+  });
+
+  it('404s an unknown join code', async () => {
+    expect((await api('/sessions/by-code/QQQQQ')).status).toBe(404);
+  });
+});
+
+describe('the happy path, over HTTP', () => {
+  it('runs a full two-round session', async () => {
+    const created = await createSession();
+    const presenter = withToken(created.presenterToken);
+
+    const trios = [
+      await enrol(created.sessionId, 'Kōwhai'),
+      await enrol(created.sessionId, 'Miro'),
+      await enrol(created.sessionId, 'Rātā'),
+    ];
+
+    // Lobby: the console can already count them.
+    const lobby = await (await api(`/sessions/${created.sessionId}/presenter`, presenter)).json<{
+      phase: string;
+      expectedTrioCount: number;
+      trioNames: string[];
+    }>();
+    expect(lobby).toMatchObject({ phase: 'lobby', expectedTrioCount: 3 });
+    expect(lobby.trioNames).toEqual(['Kōwhai', 'Miro', 'Rātā']);
+
+    // Start round 1.
+    const startResponse = await api(`/sessions/${created.sessionId}/start`, { method: 'POST', ...presenter });
+    const started = await startResponse.json<{ phase: string; round: number; endsAt: number; assignments: unknown[] }>();
+    expect(startResponse.status).toBe(200);
+    expect(started).toMatchObject({ phase: 'live', round: 1 });
+    expect(started.assignments).toHaveLength(3);
+
+    // A trio can read its own state.
+    const trioState = await (
+      await api(`/trios/${trios[0]!.trioId}/state`, withToken(trios[0]!.trioToken))
+    ).json<Record<string, unknown>>();
+    expect(trioState).toMatchObject({ name: 'Kōwhai', phase: 'live', round: 1, coachRemaining: 4, flagCount: 0 });
+    expect(trioState['scenarioId']).toBeTruthy();
+
+    // Two trios submit over HTTP.
+    for (const trio of trios.slice(0, 2)) {
+      const response = await api(`/trios/${trio.trioId}/submit`, { method: 'POST', ...withToken(trio.trioToken) });
+      expect(response.status).toBe(200);
+      expect(await response.json<{ submittedBy: string }>()).toMatchObject({ submittedBy: 'trio' });
+    }
+
+    // Resubmitting is a 409 at the boundary, per §10.3.
+    const again = await api(`/trios/${trios[0]!.trioId}/submit`, { method: 'POST', ...withToken(trios[0]!.trioToken) });
+    expect(again.status).toBe(409);
+
+    // The clock runs out. The alarm is a server event, not an HTTP call.
+    await runInDurableObject(objectFor(created.sessionId), async (instance) => {
+      const outcome = await instance.onAlarm();
+      expect(outcome.autoSubmitted).toBe(1);
+    });
+
+    const auditing = await (await api(`/sessions/${created.sessionId}/presenter`, presenter)).json<{
+      phase: string;
+      submittedCount: number;
+    }>();
+    expect(auditing).toMatchObject({ phase: 'auditing', submittedCount: 3 });
+
+    // Release round 1.
+    const release1 = await api(`/sessions/${created.sessionId}/release`, { method: 'POST', ...presenter });
+    expect(release1.status).toBe(200);
+    expect(await release1.json<{ round: number }>()).toMatchObject({ round: 1 });
+
+    // Round 2.
+    const nextRound = await api(`/sessions/${created.sessionId}/next-round`, { method: 'POST', ...presenter });
+    expect(nextRound.status).toBe(200);
+    const round2 = await nextRound.json<Record<string, unknown>>();
+    expect(round2).toMatchObject({ phase: 'live', round: 2 });
+    expect(Object.keys(round2).sort()).toEqual(['endsAt', 'phase', 'round']);
+
+    // Everyone submits round 2.
+    for (const trio of trios) {
+      const response = await api(`/trios/${trio.trioId}/submit`, { method: 'POST', ...withToken(trio.trioToken) });
+      expect(response.status).toBe(200);
+    }
+
+    const afterRound2 = await (await api(`/sessions/${created.sessionId}/presenter`, presenter)).json<{ phase: string }>();
+    expect(afterRound2.phase).toBe('auditing');
+
+    const release2 = await api(`/sessions/${created.sessionId}/release`, { method: 'POST', ...presenter });
+    expect(await release2.json<{ round: number }>()).toMatchObject({ round: 2 });
+
+    // The session ends at released with round 2. There is no phase after it.
+    const final = await (await api(`/sessions/${created.sessionId}/presenter`, presenter)).json<{
+      phase: string;
+      round: number;
+    }>();
+    expect(final).toMatchObject({ phase: 'released', round: 2 });
+  });
+});
+
+describe('presenter controls', () => {
+  it('updates durations in the lobby and refuses once live', async () => {
+    const created = await createSession();
+    const presenter = withToken(created.presenterToken);
+
+    const patched = await api(`/sessions/${created.sessionId}`, {
+      method: 'PATCH',
+      ...withToken(created.presenterToken, jsonBody({ round1Seconds: 600 })),
+    });
+    expect(patched.status).toBe(200);
+    expect(await patched.json<{ round1Seconds: number }>()).toMatchObject({ round1Seconds: 600, round2Seconds: 360 });
+
+    await enrol(created.sessionId, 'Kahikatea');
+    await api(`/sessions/${created.sessionId}/start`, { method: 'POST', ...presenter });
+
+    const tooLate = await api(`/sessions/${created.sessionId}`, {
+      method: 'PATCH',
+      ...withToken(created.presenterToken, jsonBody({ round1Seconds: 60 })),
+    });
+    expect(tooLate.status).toBe(409);
+  });
+
+  it('opens late joining only while live', async () => {
+    const created = await createSession();
+    const presenter = withToken(created.presenterToken);
+
+    const tooEarly = await api(`/sessions/${created.sessionId}/late-join`, {
+      method: 'PATCH',
+      ...withToken(created.presenterToken, jsonBody({ open: true })),
+    });
+    expect(tooEarly.status).toBe(409);
+
+    await enrol(created.sessionId, 'Tōtara');
+    await api(`/sessions/${created.sessionId}/start`, { method: 'POST', ...presenter });
+
+    const opened = await api(`/sessions/${created.sessionId}/late-join`, {
+      method: 'PATCH',
+      ...withToken(created.presenterToken, jsonBody({ open: true })),
+    });
+    expect(opened.status).toBe(200);
+    expect(await opened.json<{ lateJoinOpen: boolean }>()).toEqual({ lateJoinOpen: true });
+
+    const late = await api(`/sessions/${created.sessionId}/trios`, { method: 'POST', ...jsonBody({ name: 'Late' }) });
+    expect(late.status).toBe(201);
+  });
+
+  it('rejects a non-boolean late-join body with 422', async () => {
+    const created = await createSession();
+    const response = await api(`/sessions/${created.sessionId}/late-join`, {
+      method: 'PATCH',
+      ...withToken(created.presenterToken, jsonBody({ open: 'yes' })),
+    });
+    expect(response.status).toBe(422);
+  });
+});
+
+describe('unimplemented routes', () => {
+  it('returns 501 naming the phase, never a crash and never fake data', async () => {
+    const created = await createSession();
+    const trio = await enrol(created.sessionId, 'Kauri');
+    const presenter = withToken(created.presenterToken);
+    const auth = withToken(trio.trioToken);
+
+    const cases: Array<[string, RequestInit, string]> = [
+      [`/sessions/${created.sessionId}/aggregate`, presenter, 'Phase 9'],
+      [`/sessions/${created.sessionId}/comparison`, presenter, 'Phase 9'],
+      [`/trios/${trio.trioId}/documents`, auth, 'Phase 3'],
+      [`/trios/${trio.trioId}/flags`, auth, 'Phase 4'],
+      [`/trios/${trio.trioId}/report`, auth, 'Phase 9'],
+      [`/trios/${trio.trioId}/reveal`, auth, 'Phase 3'],
+    ];
+
+    for (const [path, init, phase] of cases) {
+      const response = await api(path, init);
+      const body = await response.json<{ error: { code: string; message: string } }>();
+      expect(response.status, path).toBe(501);
+      expect(body.error.code).toBe('not_implemented');
+      expect(body.error.message).toContain(phase);
+      expect(Object.keys(body)).toEqual(['error']);
+    }
+
+    const post = await api(`/trios/${trio.trioId}/coach`, { method: 'POST', ...withToken(trio.trioToken, jsonBody({ body: 'hi' })) });
+    expect(post.status).toBe(501);
+    expect((await post.json<{ error: { message: string } }>()).error.message).toContain('Phase 8');
+
+    const patchFlag = await api(`/trios/${trio.trioId}/flags/abc`, { method: 'PATCH', ...auth });
+    expect(patchFlag.status).toBe(501);
+  });
+});
+
+describe('unknown routes', () => {
+  it('404s rather than crashing', async () => {
+    for (const path of ['/', '/nope', '/sessions/xyz/nope', '/trios']) {
+      const response = await api(path);
+      expect(response.status, path).toBe(404);
+    }
+  });
+});

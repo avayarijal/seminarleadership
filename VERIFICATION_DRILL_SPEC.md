@@ -1,6 +1,6 @@
 # Verification Drill — System Specification and Project Tracker
 
-**Version:** 1.4
+**Version:** 1.5
 **Date:** 1 September 2026
 **Document owner:** Avaya Rijal (architect and business analyst for the software build)
 **Course:** DIGIB558 — Contemporary Issues in Digital Business, University of Waikato
@@ -177,6 +177,8 @@ Status key: **RATIFIED** — group agreed · **ARCHITECT** — decided by the do
 | D23 | Coach budget: 4 messages in round 1, 3 in round 2 | ARCHITECT — **provisional** | Estimated, not tested. Confirm at rehearsal (B11) |
 | D24 | The repository is **private** until after the seminar has been delivered | ARCHITECT | Replaces an earlier rule about withholding answer keys from a public repo — see §6.4 |
 | D25 | The Gemini API key exists only in Cloudflare's secret store | ARCHITECT | |
+| D26 | Tokens are HMAC-signed against a per-session secret, not stored | ARCHITECT | No token table, no revocation problem — §8.5 |
+| D27 | No schema migrations. A schema change means a new session, not an upgraded one | ARCHITECT | Sessions live ~30 minutes and hold no durable data — §8.6 |
 
 ---
 
@@ -386,30 +388,35 @@ Session
   id                    uuid
   joinCode              string, 5 chars
   presenterKey          string, 32 chars random
-  phase                 'lobby' | 'live' | 'auditing' | 'released' | 'complete'
+  signingSecret         string               # HMAC key for tokens — never leaves the object
+  phase                 'lobby' | 'live' | 'auditing' | 'released'
   round                 1 | 2
   round1Seconds         int                  # 480 = 8 minutes (provisional — B11)
   round2Seconds         int                  # 360 = 6 minutes (provisional — B11)
+  round1CoachBudget     int                  # 4 (provisional — B11)
+  round2CoachBudget     int                  # 3 (provisional — B11)
   round1ScenarioIds     string[]             # dealt across trios; default the three round-1 packs
   round2ScenarioId      string               # given to every trio; default 'rimu'
   startedAt             timestamp | null     # of the current round
   endsAt                timestamp | null     # of the current round
-  expectedTrioCount     int
+  expectedTrioCount     int                  # enrolled trios. Display only — see §8.3
   lateJoinOpen          bool
-  reportsReleasedAt     timestamp | null     # of the current round; cleared when round 2 starts
+  reportsReleasedAt     timestamp | null     # cleared whenever a round starts
+  createdAt             timestamp
 
 Trio
   id                    uuid
   sessionId             uuid
-  name                  string
-  resumeCode            string, 4 chars
+  name                  string               # compared case-insensitively, whitespace-normalised
+  resumeCode            string, 4 chars      # case-insensitive; alphabet excludes I, O, 0, 1
+  createdAt             timestamp            # enrolment order — load-bearing for §11
 
 TrioRound                                    # one per trio per round — the working unit
   id                    uuid
   trioId                uuid
   round                 1 | 2
   scenarioId            string               # dealt in round 1; always 'rimu' in round 2
-  coachRemaining        int                  # 4 in round 1, 3 in round 2
+  coachRemaining        int                  # from the session's budget for that round
   submittedAt           timestamp | null
   submittedBy           'trio' | 'timer' | null
 
@@ -417,7 +424,7 @@ Flag
   id                    uuid
   trioRoundId           uuid
   claim                 string
-  evidence              string               # required, non-empty
+  evidence              string               # not constrained in the database — see §8.4
   source                'tap' | 'typed'
   createdAt, updatedAt  timestamp
 
@@ -485,6 +492,47 @@ true claims. Here every scoreable statement is a row, error or true, distinguish
 makes D17 expressible, makes the scenarios interchangeable, and lets the audit agent work without
 knowing the industry.
 
+### 8.3 `expectedTrioCount` means one thing
+
+It is the number of trios enrolled. Nothing else. It exists so the lobby and the locked screen can
+show "3 of 9 in".
+
+**It is never the gate.** Whether every trio has submitted is decided by counting `trio_rounds` rows
+for the current round where `submittedAt IS NULL`, and asking whether that count is zero. A counter
+can drift; the rows are the fact. Any code that decides a round is over by comparing a count against
+`expectedTrioCount` is wrong, however plausible it looks.
+
+### 8.4 Evidence is not constrained in the database
+
+§10 rejects an empty `evidence` with a 422 at the API boundary, where a person can read the message.
+The database does not enforce it.
+
+The reason is D10 and D9 together: flags autosave continuously as a trio types, and the timer submits
+whatever exists at the end. A trio part-way through writing evidence at 0:00 must have that flag
+stored, not rejected by a constraint.
+
+### 8.5 Tokens are signed, not stored
+
+There is no token table. A token is an HMAC-SHA256 signature over a small claim set, using the
+session's `signingSecret`:
+
+- presenter: `{sessionId, role: 'presenter'}`
+- trio: `{sessionId, trioId, role: 'trio'}`
+
+Validation is a signature check rather than a lookup, and a trio token cannot be altered into a
+presenter token without the secret (G7). The secret is generated at session creation and never
+leaves the Durable Object.
+
+### 8.6 There is no migration path, deliberately
+
+The schema is applied with `CREATE TABLE IF NOT EXISTS` and there is no `ALTER` story. A session
+lives about thirty minutes and is created fresh for each run, so a schema change is handled by
+creating a new session, never by migrating an existing one. Objects created before a schema change
+are abandoned, not upgraded.
+
+This is a legitimate simplification here and would not be in a system holding durable data. Do not
+build migration machinery for it.
+
 ---
 
 ## 9. State machine
@@ -508,11 +556,15 @@ knowing the industry.
                                         auditing (round 2)
                                             │ presenter: Release reports
                                             ▼
-                                        released (round 2) → complete
+                                        released (round 2) — session ends here
 ```
 
 The presenter team holds exactly four authoritative actions: **Start round 1**, **Release
 reports**, **Start round 2**, **Release reports**. Everything else is read-only.
+
+There is no phase after `released`. An earlier version of this document drew an arrow to a
+`complete` phase; nothing transitioned to it and nothing needed to, so it has been removed. A
+session is finished when it is `released` with `round: 2`.
 
 Timer expiry is a session-level event. At the end time the Durable Object's alarm fires and
 auto-submits every trio that has not submitted **for that round**.
@@ -634,9 +686,16 @@ Dealing rather than assigning independently at random guarantees an even spread.
 three scenarios, each gets exactly three; with ten, one gets four. Independent random assignment
 could plausibly give one scenario seven trios and another none, thinning the chart for no benefit.
 
-A trio admitted late (D7) is dealt the scenario with the fewest trios so far.
+A trio admitted late (D7) **during round 1** is dealt the scenario currently held by the fewest
+trios. Where several are tied — which is the normal case with an even spread — the tie breaks on
+position in `round1ScenarioIds`, so the same lobby state always produces the same deal. Random
+would satisfy the rule too; deterministic is chosen so a run can be reproduced when something goes
+wrong.
 
 **Round 2 assigns `session.round2ScenarioId` to every trio.** No dealing.
+
+A trio admitted late **during round 2** is given `round2ScenarioId` directly and receives only a
+round-2 TrioRound. It has no round-1 work and no round-1 report.
 
 ## 12. Client structure
 
@@ -971,9 +1030,11 @@ because the room has already invested. The paper fallback must cover both rounds
 
 | Phase | Contents | Gated by | Status |
 |---|---|---|---|
-| **0. Scaffold** | `.gitignore`, `/docs`, `/content`, `/drill`, README. Repository set to private (B14) | — | ☐ Not started |
-| **1. Specification check** | Group confirms the run sheet (B11) and the scoring rule (B1). They do not need to sign off the API contract | — | ☐ Not started |
-| **2. Schema and Durable Object** | Session object with SQLite, migrations, two-round phase machine, expiry alarm | Phase 1, B11 | ☐ Not started |
+| **0. Scaffold** | `.gitignore`, `/docs`, `/content`, `/drill`, README. Repository set to private (B14) | — | ✅ Done — `ddc934f`, `51849e5` |
+| **1. Specification check** | Group confirms the run sheet (B11) and the scoring rule (B1). Not a gate on Phase 2 — round lengths and budgets are session parameters with no defaults baked in | — | ☐ Open, not blocking |
+| **2a. Schema and object skeleton** | Worker, `SessionObject` with SQLite storage, six tables, types | — | ✅ Done — `f576d4b` |
+| **2b. Session lifecycle** | Phase transitions, scenario dealing, alarm auto-submit, signed tokens, 58 tests | 2a | ✅ Done — `f576d4b`, `c156013` |
+| **2c. HTTP routes** | Wire §10 endpoints to the 2b methods, token auth, error mapping | 2b | ☐ Next |
 | **3. Content loading** | Four scenarios normalised, error types tagged, seeded | Phase 2, B1, B2 | ☐ Not started |
 | **4. API** | All endpoints in §10, mutation guards, token separation | Phase 2 | ☐ Not started |
 | **5. Realtime** | WebSockets in the Durable Object; session and trio channels | Phase 4 | ☐ Not started |
@@ -1029,6 +1090,7 @@ wrong and must be taken from this document instead:
 |---|---|---|
 | 1.0 | 1 Sep 2026 | Initial. Supersedes the three earlier backend documents (§1.5) |
 | 1.1 | 1 Sep 2026 | Rewritten to be self-contained: project context, glossary, verification record. No specification changes |
+| 1.5 | 2 Sep 2026 | **Reconciled with the built code.** Added `signingSecret`, `round1CoachBudget`, `round2CoachBudget` and `createdAt` to Session; `createdAt` to Trio. Removed the unreachable `complete` phase (§9). Added §8.3 (`expectedTrioCount` is display-only, never the gate), §8.4 (evidence unconstrained in the database), §8.5 (tokens signed, not stored — D26), §8.6 (no migrations — D27). §11 gains a deterministic tie-break and round-2 late-join behaviour. Trio names and resume codes are case-insensitive. Build tracker updated: Phases 0, 2a and 2b complete |
 | 1.4 | 1 Sep 2026 | **Hosting and visibility.** The public website moves from GitHub Pages to Cloudflare Pages, as two separate deployments (§6.2). This removes the free-plan requirement that the source repository be public, so D24 changes from "withhold answer keys from a public repo" to "the repository is private until after delivery" (§6.4). Added B14 (set private, confirm Cloudflare Pages works from a private repo) and broadened B7 to ask whether the marker will look at the repository. No change to the activity, the data model, or the API |
 | 1.3 | 1 Sep 2026 | **Stale sweep.** D17 promoted to RATIFIED (the group had already agreed it). §4 split into build-blocking / seminar / website, with B3 and B6 retired and B11 moved to the top. Round-1 scenario set made session data rather than hardcoded (§8, §11). Trap fix in §16.2 corrected — three round-number baits would have become a pattern. Prototype drift documented (§19): no round transition, no scenario picker, placeholder company names. Timings and coach budgets marked provisional pending B11. Added B12 (publish answers?) and B13 (website still describes one round). Phase 1 lightened |
 | 1.2 | 1 Sep 2026 | **Two-round structure.** All four scenarios now used in class; take-home packs removed. Round 1 deals one of three memos at random; round 2 gives everyone Rimu. Added the shared error-type vocabulary (§15), the comparison chart (§14.3), the 30-minute run sheet (§2.3), `TrioRound` in the data model, `next-round` and `comparison` endpoints, guardrail G9. Coach budget reduced to 4 and 3. Pending decisions downgraded to assumptions |
