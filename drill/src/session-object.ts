@@ -3,7 +3,7 @@ import { SCHEMA } from './schema';
 import { err, forbidden, ok, unauthenticated, wrongPhase, type Result } from './errors';
 import { newId, newPresenterKey, newResumeCode, newSigningSecret } from './ids';
 import { mintToken, verifyToken } from './tokens';
-import type { Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
+import type { Flag, FlagSource, Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
 
 /* -- Method inputs and outputs -------------------------------------------- */
 
@@ -114,6 +114,14 @@ export interface TrioState {
   submittedCount: number;
   expectedTrioCount: number;
   reportsReleasedAt: number | null;
+}
+
+export interface FlagList {
+  flags: Flag[];
+}
+
+export interface FlagResult {
+  flag: Flag;
 }
 
 /** §10.2. Answer-free by construction. */
@@ -608,6 +616,151 @@ export class SessionObject extends DurableObject<Env> {
     const lateJoinOpen: boolean = session.lateJoinOpen === 1;
 
     return ok({ phase, round, endsAt, trioNames, submittedCount, expectedTrioCount, lateJoinOpen });
+  }
+
+  /* -- flags (§10.3, §8.4) -------------------------------------------------- */
+
+  /**
+   * The one gate every flag operation passes through. A flag can be written only
+   * while its own round is running and unsubmitted: §10.3 makes an edit after submit
+   * a 409, and a trio with no round in progress has nothing to write against.
+   */
+  private editableRound(session: SessionRow, trioId: string): Result<{ id: string }> {
+    const trioRows = this.sql.exec('SELECT id FROM trios WHERE id = ? LIMIT 1', trioId).toArray();
+    if (trioRows.length === 0) return err('not_found', 'No such trio in this session.', 404);
+
+    if (session.phase !== 'live') return wrongPhase("'live'", session.phase);
+
+    const rows = this.sql
+      .exec(
+        'SELECT id, submittedAt FROM trio_rounds WHERE trioId = ? AND round = ? LIMIT 1',
+        trioId,
+        session.round,
+      )
+      .toArray();
+    const trioRound = rows[0] as { id: string; submittedAt: number | null } | undefined;
+    if (!trioRound) return err('round_not_started', 'This trio has no round in progress.', 409);
+    if (trioRound.submittedAt !== null) {
+      return err('already_submitted', 'This round is already submitted.', 409);
+    }
+    return ok({ id: trioRound.id });
+  }
+
+  /**
+   * Looks up one of this trio round's own flags.
+   *
+   * A flag belonging to another trio is 404, not 403: a 403 would confirm the id
+   * exists, which is enough to probe another trio's list.
+   */
+  private flagRow(trioRoundId: string, flagId: string): Flag | undefined {
+    const rows = this.sql
+      .exec('SELECT * FROM flags WHERE id = ? AND trioRoundId = ? LIMIT 1', flagId, trioRoundId)
+      .toArray();
+    return rows[0] as Flag | undefined;
+  }
+
+  private ownFlag(trioRoundId: string, flagId: string): Result<Flag> {
+    const flag = this.flagRow(trioRoundId, flagId);
+    if (!flag) return err('not_found', 'No such flag.', 404);
+    return ok(flag);
+  }
+
+  private flagsFor(trioRoundId: string): Flag[] {
+    // Same ordering rule as trios: createdAt can tie within a millisecond, rowid cannot.
+    return this.sql
+      .exec('SELECT * FROM flags WHERE trioRoundId = ? ORDER BY createdAt ASC, rowid ASC', trioRoundId)
+      .toArray() as unknown as Flag[];
+  }
+
+  async listFlags(input: { trioId: string }): Promise<Result<FlagList>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+
+    const round = this.editableRound(found.value, input.trioId);
+    if (!round.ok) return round;
+
+    return ok({ flags: this.flagsFor(round.value.id) });
+  }
+
+  async createFlag(input: {
+    trioId: string;
+    claim: string;
+    evidence: string;
+    source: FlagSource;
+  }): Promise<Result<FlagResult>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+
+    const round = this.editableRound(found.value, input.trioId);
+    if (!round.ok) return round;
+
+    if (input.source !== 'tap' && input.source !== 'typed') {
+      return err('malformed_body', "'source' must be 'tap' or 'typed'.", 422);
+    }
+
+    // evidence is stored exactly as given, empty included: a trio part-way through
+    // typing at 0:00 must have its flag persisted, not refused (§8.4, D9, D10).
+    const id = newId();
+    const now = Date.now();
+    this.sql.exec(
+      `INSERT INTO flags (id, trioRoundId, claim, evidence, source, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      round.value.id,
+      input.claim,
+      input.evidence,
+      input.source,
+      now,
+      now,
+    );
+
+    return ok({ flag: this.flagRow(round.value.id, id) as Flag });
+  }
+
+  async updateFlag(input: {
+    trioId: string;
+    flagId: string;
+    claim?: string;
+    evidence?: string;
+  }): Promise<Result<FlagResult>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+
+    const round = this.editableRound(found.value, input.trioId);
+    if (!round.ok) return round;
+
+    const existing = this.ownFlag(round.value.id, input.flagId);
+    if (!existing.ok) return existing;
+
+    // source is never updated: it records how the flag was first entered, which is
+    // the thing the group wants to measure.
+    const claim = input.claim ?? existing.value.claim;
+    const evidence = input.evidence ?? existing.value.evidence;
+
+    this.sql.exec(
+      'UPDATE flags SET claim = ?, evidence = ?, updatedAt = ? WHERE id = ? AND trioRoundId = ?',
+      claim,
+      evidence,
+      Date.now(),
+      input.flagId,
+      round.value.id,
+    );
+
+    return ok({ flag: this.flagRow(round.value.id, input.flagId) as Flag });
+  }
+
+  async deleteFlag(input: { trioId: string; flagId: string }): Promise<Result<{ deleted: true }>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+
+    const round = this.editableRound(found.value, input.trioId);
+    if (!round.ok) return round;
+
+    const existing = this.ownFlag(round.value.id, input.flagId);
+    if (!existing.ok) return existing;
+
+    this.sql.exec('DELETE FROM flags WHERE id = ? AND trioRoundId = ?', input.flagId, round.value.id);
+    return ok({ deleted: true });
   }
 
   /* -- authentication (§8.5, G7) ------------------------------------------ */

@@ -14,7 +14,9 @@ export type ErrorCode =
   | 'duplicate_name'
   | 'invalid_name'
   | 'no_trios'
-  | 'no_scenarios';
+  | 'no_scenarios'
+  | 'already_submitted'
+  | 'round_not_started';
 
 export interface DrillError {
   readonly code: ErrorCode;

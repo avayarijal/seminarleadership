@@ -255,7 +255,6 @@ describe('unimplemented routes', () => {
       [`/sessions/${created.sessionId}/aggregate`, presenter, 'Phase 9'],
       [`/sessions/${created.sessionId}/comparison`, presenter, 'Phase 9'],
       [`/trios/${trio.trioId}/documents`, auth, 'Phase 3'],
-      [`/trios/${trio.trioId}/flags`, auth, 'Phase 4'],
       [`/trios/${trio.trioId}/report`, auth, 'Phase 9'],
       [`/trios/${trio.trioId}/reveal`, auth, 'Phase 3'],
     ];
@@ -273,8 +272,9 @@ describe('unimplemented routes', () => {
     expect(post.status).toBe(501);
     expect((await post.json<{ error: { message: string } }>()).error.message).toContain('Phase 8');
 
+    // Flag routes are implemented as of Phase 2d; they are no longer 501.
     const patchFlag = await api(`/trios/${trio.trioId}/flags/abc`, { method: 'PATCH', ...auth });
-    expect(patchFlag.status).toBe(501);
+    expect(patchFlag.status).not.toBe(501);
   });
 });
 

@@ -123,6 +123,43 @@ const requiredNumber = (body: JsonBody, key: string): Result<number> => {
   return { ok: true, value };
 };
 
+/**
+ * Field limits for a flag. Validation lives here, at the boundary, where a person
+ * reads the message — never as a database constraint (§8.4).
+ */
+const MAX_FIELD_LENGTH = 2000;
+
+const malformed = (message: string): Response => errorResponse('malformed_body', message, 422);
+
+/**
+ * A claim names what the trio is challenging, so it must say something. Stored exactly
+ * as sent — the trim is only for the emptiness test, because a flag being autosaved
+ * mid-keystroke must round-trip unchanged.
+ */
+const readClaim = (body: JsonBody, required: boolean): Response | string | undefined => {
+  const value = body['claim'];
+  if (value === undefined) return required ? malformed("'claim' is required.") : undefined;
+  if (typeof value !== 'string') return malformed("'claim' must be a string.");
+  if (value.trim() === '') return malformed('Every flag needs a claim.');
+  if (value.length > MAX_FIELD_LENGTH) return malformed(`'claim' must be ${MAX_FIELD_LENGTH} characters or fewer.`);
+  return value;
+};
+
+/**
+ * Evidence MAY be empty. §8.4: flags autosave as a trio types and the timer submits
+ * whatever exists, so a flag whose evidence is still being written must store. The
+ * empty-evidence 422 in §10.3 belongs to the submit path and the participant form, not
+ * to autosave. A missing key on create is still a 422 — that is a malformed request,
+ * not a half-typed one.
+ */
+const readEvidence = (body: JsonBody, required: boolean): Response | string | undefined => {
+  const value = body['evidence'];
+  if (value === undefined) return required ? malformed("'evidence' is required, but may be empty.") : undefined;
+  if (typeof value !== 'string') return malformed("'evidence' must be a string.");
+  if (value.length > MAX_FIELD_LENGTH) return malformed(`'evidence' must be ${MAX_FIELD_LENGTH} characters or fewer.`);
+  return value;
+};
+
 /* -- routes --------------------------------------------------------------- */
 
 /**
@@ -314,11 +351,64 @@ const trioRoutes = async (request: Request, env: Env, trioId: string, rest: stri
   if (path === 'documents' && method === 'GET') {
     return notImplemented('GET /trios/:id/documents', 'Phase 3 (content loading)');
   }
-  if (path === 'flags' && (method === 'GET' || method === 'POST')) {
-    return notImplemented(`${method} /trios/:id/flags`, 'Phase 4 (API)');
+  if (path === 'flags' && method === 'GET') {
+    return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) =>
+      fromResult(await stub.listFlags({ trioId: verifiedTrioId })),
+    );
   }
-  if (rest[0] === 'flags' && rest.length === 2 && (method === 'PATCH' || method === 'DELETE')) {
-    return notImplemented(`${method} /trios/:id/flags/:flagId`, 'Phase 4 (API)');
+
+  if (path === 'flags' && method === 'POST') {
+    return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) => {
+      const body = await readJsonBody(request);
+      if (!body.ok) return fromError(body.error);
+
+      const claim = readClaim(body.value, true);
+      if (claim instanceof Response) return claim;
+      if (claim === undefined) return malformed("'claim' is required.");
+      const evidence = readEvidence(body.value, true);
+      if (evidence instanceof Response) return evidence;
+      if (evidence === undefined) return malformed("'evidence' is required, but may be empty.");
+
+      const source = body.value['source'];
+      if (source !== 'tap' && source !== 'typed') return malformed("'source' must be 'tap' or 'typed'.");
+
+      return fromResult(await stub.createFlag({ trioId: verifiedTrioId, claim, evidence, source }), 201);
+    });
+  }
+
+  if (rest[0] === 'flags' && rest.length === 2 && method === 'PATCH') {
+    const flagId = rest[1] as string;
+    return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) => {
+      const body = await readJsonBody(request);
+      if (!body.ok) return fromError(body.error);
+
+      const claim = readClaim(body.value, false);
+      if (claim instanceof Response) return claim;
+      const evidence = readEvidence(body.value, false);
+      if (evidence instanceof Response) return evidence;
+      if (claim === undefined && evidence === undefined) {
+        return malformed("An update must carry 'claim' or 'evidence'.");
+      }
+
+      // 'source' is not updatable: it records how the flag was first entered.
+      return fromResult(
+        await stub.updateFlag({
+          trioId: verifiedTrioId,
+          flagId,
+          ...(claim === undefined ? {} : { claim }),
+          ...(evidence === undefined ? {} : { evidence }),
+        }),
+      );
+    });
+  }
+
+  if (rest[0] === 'flags' && rest.length === 2 && method === 'DELETE') {
+    const flagId = rest[1] as string;
+    return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) => {
+      const deleted = await stub.deleteFlag({ trioId: verifiedTrioId, flagId });
+      if (!deleted.ok) return fromError(deleted.error);
+      return new Response(null, { status: 204 });
+    });
   }
   if (path === 'coach' && method === 'POST') {
     return notImplemented('POST /trios/:id/coach', 'Phase 8 (coach)');
