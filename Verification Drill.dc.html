@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="_ds/organic-c912ffa7-beb4-4d8b-b994-09c160a81ab3/styles.css">
+  <script src="_ds/organic-c912ffa7-beb4-4d8b-b994-09c160a81ab3/_ds_bundle.js"></script>
+  <style>
+    body { margin: 0; background: var(--color-bg); font-family: var(--font-body); color: var(--color-text); }
+    a { color: var(--color-accent-700); } a:hover { color: var(--color-accent-800); }
+    @keyframes vd-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  </style>
+</helmet>
+
+<sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+  <div data-screen-label="Role picker" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-6);padding:var(--space-6);">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:var(--space-3);text-align:center;">
+      <span class="tag tag-outline">Playable prototype · all AI behaviour scripted</span>
+      <h1 style="font-family:var(--font-heading);font-size:46px;margin:0;line-height:1.05;">Verification Drill</h1>
+      <p style="margin:0;opacity:0.72;max-width:36ch;text-wrap:pretty;">Check an AI-drafted memo against the fact sheet. Flag what the source doesn't support — every flag needs evidence.</p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:var(--space-4);justify-content:center;">
+      <div role="button" tabindex="0" onClick="{{ pickParticipant }}" class="card elev-md" style="width:270px;cursor:pointer;display:flex;flex-direction:column;gap:6px;" style-hover="transform:translateY(-2px);">
+        <div class="card-kicker">One device per trio</div>
+        <div class="card-title" style="margin:0;">Participant</div>
+        <div class="card-body" style="margin:0;">Join as a trio, run the drill, get your trio's audit report.</div>
+      </div>
+      <div role="button" tabindex="0" onClick="{{ pickPresenter }}" class="elev-md" style="width:270px;cursor:pointer;display:flex;flex-direction:column;gap:6px;background:var(--color-accent-2-800);color:var(--color-neutral-100);border-radius:var(--radius-lg);padding:var(--space-6);" style-hover="transform:translateY(-2px);">
+        <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.75;">For the four running it</div>
+        <div style="font-family:var(--font-heading);font-size:24px;">Presenter console</div>
+        <div style="font-size:14px;opacity:0.85;">Lobby, live round, release, and the room chart.</div>
+      </div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isParticipant }}" hint-placeholder-val="{{ false }}">
+  <div style="min-height:100vh;display:flex;flex-direction:column;">
+    <div style="position:sticky;top:0;z-index:30;background:var(--color-accent-100);border-bottom:1px solid var(--color-accent-200);">
+      <div style="max-width:560px;margin:0 auto;padding:10px var(--space-4);display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;">
+        <span style="font-family:var(--font-heading);font-size:16px;">Verification Drill</span>
+        <span class="tag tag-accent">Participant</span>
+        <span style="flex:1;"></span>
+        <sc-if value="{{ hasTrio }}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;opacity:0.75;">{{ trioTagLabel }}</span></sc-if>
+        <button type="button" class="btn btn-ghost" style="padding:4px 10px;font-size:12px;" onClick="{{ goHome }}">Reset</button>
+      </div>
+      <sc-if value="{{ isDrill }}" hint-placeholder-val="{{ false }}">
+        <div style="max-width:560px;margin:0 auto;padding:0 var(--space-4) 10px;display:flex;gap:var(--space-2);align-items:stretch;">
+          <div style="{{ timerPillStyle }}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span style="font-family:var(--font-heading);font-size:20px;">{{ timeStr }}</span>
+            <span style="font-size:11px;opacity:0.8;">{{ timerLabel }}</span>
+          </div>
+          <div style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--color-accent-2-200);border-radius:999px;padding:6px 12px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>
+            <span style="font-size:13px;font-weight:600;">Coach messages left: <span style="font-family:var(--font-heading);font-size:17px;">{{ coachLeft }}</span></span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-icon" aria-label="Timer settings" onClick="{{ openSettings }}" style="flex:none;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          </button>
+        </div>
+      </sc-if>
+    </div>
+
+    <sc-if value="{{ isJoin }}" hint-placeholder-val="{{ true }}">
+      <div data-screen-label="1 Join" style="max-width:560px;width:100%;margin:0 auto;padding:var(--space-6) var(--space-4);display:flex;flex-direction:column;gap:var(--space-4);">
+        <h2 style="font-family:var(--font-heading);font-size:30px;margin:0;">Join the round</h2>
+        <p style="margin:0;opacity:0.72;">One device per trio. Pick a trio name your table agrees on.</p>
+        <div class="field"><label for="vd-trio">Trio name</label>
+          <input class="input" id="vd-trio" placeholder="e.g. Table 4" value="{{ joinName }}" onChange="{{ setJoinName }}" onKeyDown="{{ joinKey }}">
+        </div>
+        <div class="field"><label>Business case — pick one, one per trio</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);">
+            <sc-for list="{{ cases }}" as="c" hint-placeholder-count="4">
+              <div role="button" tabindex="0" onClick="{{ c.pick }}" style="{{ c.st }}">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="{{ c.dotSt }}"></span>
+                  <span style="font-weight:600;font-size:14px;">{{ c.name }}</span>
+                </div>
+                <div style="font-size:12.5px;opacity:0.7;">{{ c.desc }}</div>
+                <sc-if value="{{ c.notReady }}" hint-placeholder-val="{{ false }}"><span class="tag tag-neutral" style="align-self:flex-start;font-size:11px;">Live build only</span></sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-block" disabled="{{ joinDisabled }}" onClick="{{ join }}">Join as a trio</button>
+        <sc-if value="{{ needsCase }}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:12.5px;opacity:0.6;">Enter a trio name and pick a business case to join.</p></sc-if>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isWaiting }}" hint-placeholder-val="{{ false }}">
+      <div data-screen-label="1b Waiting" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-4);padding:var(--space-6);text-align:center;">
+        <div style="width:14px;height:14px;border-radius:999px;background:var(--color-accent);animation:vd-pulse 1.4s ease-in-out infinite;"></div>
+        <h2 style="font-family:var(--font-heading);font-size:26px;margin:0;">Waiting for the presenter to start</h2>
+        <p style="margin:0;opacity:0.72;">You're in as <strong>Trio {{ trioName }}</strong> · {{ caseName }}.</p>
+        <p style="margin:0;font-size:12px;opacity:0.5;">(Demo: the round starts by itself in a moment.)</p>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isDrill }}" hint-placeholder-val="{{ false }}">
+      <div data-screen-label="2 Drill" style="max-width:560px;width:100%;margin:0 auto;padding:var(--space-4);padding-bottom:110px;display:flex;flex-direction:column;gap:var(--space-4);">
+        <div class="seg" role="radiogroup" aria-label="Document" style="width:100%;">
+          <label class="seg-opt" style="flex:1;justify-content:center;"><input type="radio" name="vd-doc" checked="{{ tabA }}" onChange="{{ setTabA }}">Document A · Fact sheet</label>
+          <label class="seg-opt" style="flex:1;justify-content:center;"><input type="radio" name="vd-doc" checked="{{ tabB }}" onChange="{{ setTabB }}">Document B · Memo</label>
+        </div>
+
+        <sc-if value="{{ tabA }}" hint-placeholder-val="{{ false }}">
+          <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);font-size:14px;line-height:1.55;">
+            <div class="card-kicker" style="margin:0;">Document A</div>
+            <div class="card-title" style="margin:0;">Fact Sheet: Korimako IT Ltd.</div>
+            <p style="margin:0;">Korimako IT Ltd is a managed IT services firm based in Hamilton, founded in 2014. It provides IT support, project services, and hardware supply to small and medium businesses across the Waikato.</p>
+            <p style="margin:0;"><strong>People.</strong> The firm employed 20 staff in June 2024 and 27 staff in June 2026. It hired two dedicated account managers in early 2025; before that, technical staff managed client relationships alongside their delivery work.</p>
+            <p style="margin:0;"><strong>Clients.</strong> The firm serves 85 active clients. It lost 9 clients in the year to June 2024, 6 in the year to June 2025, and 4 in the year to June 2026. Two clients have asked, during routine account meetings this year, whether Korimako offers ongoing security monitoring.</p>
+            <p style="margin:0;"><strong>Revenue (year to June 2026).</strong> Managed support contracts: $1,260,000. Project work (installations, migrations, upgrades): $840,000. Hardware resale: $360,000. Managed support contracts make up just over half of total revenue.</p>
+            <p style="margin:0;"><strong>Security services.</strong> Staff have fielded occasional client questions about security informally since 2022. In March 2026 the firm ran its first structured trial: a four-week security audit pilot with three volunteer clients, delivered by two senior engineers alongside their normal workload. The pilot identified issues at all three clients; all three paid the pilot invoice without dispute. The firm has made no decision about a permanent security offering.</p>
+            <p style="margin:0;"><strong>Systems and constraints.</strong> The firm's engineers are fully booked eight weeks ahead. There is no dedicated sales function; the two account managers handle renewals and growth within existing clients. The firm has no marketing staff and has never run a client survey.</p>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ tabB }}" hint-placeholder-val="{{ true }}">
+          <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);font-size:14px;line-height:1.6;">
+            <div class="card-kicker" style="margin:0;">Document B</div>
+            <div class="card-title" style="margin:0;">AI-Drafted Advisory Memo</div>
+            <sc-if value="{{ tapHintOn }}" hint-placeholder-val="{{ true }}">
+              <div style="font-size:12px;background:var(--color-accent-2-100);border-radius:var(--radius-sm);padding:6px 10px;color:var(--color-accent-2-800);">Tap any sentence to flag it — or add a flag by hand in the catch list below.</div>
+            </sc-if>
+            <p style="margin:0;font-size:12.5px;opacity:0.7;">TO: Korimako IT Ltd — Directors. FROM: Advisory analysis (AI-drafted). RE: Recommendation to launch a managed cybersecurity service line.</p>
+            <sc-for list="{{ docBParas }}" as="para" hint-placeholder-count="4">
+              <p style="margin:0;">
+                <sc-for list="{{ para.segs }}" as="seg" hint-placeholder-count="2"><span onClick="{{ seg.tap }}" style="{{ seg.st }}" style-hover="background:var(--color-accent-100);border-radius:4px;">{{ seg.text }} </span></sc-for>
+              </p>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ tabB }}" hint-placeholder-val="{{ true }}">
+        <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);">
+          <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;">
+            <div class="card-title" style="margin:0;">Catch list</div>
+            <span class="tag tag-accent">{{ flagLabel }}</span>
+            <span style="flex:1;"></span>
+            <button type="button" class="btn btn-secondary" style="padding:6px 14px;font-size:13px;" onClick="{{ openForm }}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Add flag
+            </button>
+          </div>
+          <sc-if value="{{ noFlags }}" hint-placeholder-val="{{ true }}">
+            <p style="margin:0;font-size:13px;opacity:0.6;">Nothing flagged yet. Every flag needs the memo claim and your evidence from the fact sheet.</p>
+          </sc-if>
+          <sc-for list="{{ flags }}" as="f" hint-placeholder-count="0">
+            <div style="border:1px solid var(--color-divider);border-radius:var(--radius-md);padding:var(--space-3);display:flex;flex-direction:column;gap:6px;">
+              <div style="font-size:13.5px;font-weight:600;">{{ f.claim }}</div>
+              <div style="font-size:13px;opacity:0.72;">Evidence: {{ f.evidence }}</div>
+              <div style="display:flex;gap:var(--space-2);">
+                <button type="button" class="btn btn-ghost" style="padding:3px 12px;font-size:12.5px;" onClick="{{ f.edit }}">Edit</button>
+                <button type="button" class="btn btn-ghost" style="padding:3px 12px;font-size:12.5px;" onClick="{{ f.del }}">Delete</button>
+              </div>
+            </div>
+          </sc-for>
+          <sc-if value="{{ formOpen }}" hint-placeholder-val="{{ false }}">
+            <div style="background:var(--color-accent-100);border-radius:var(--radius-md);padding:var(--space-3);display:flex;flex-direction:column;gap:var(--space-3);">
+              <div style="font-weight:600;font-size:14px;">{{ formTitle }}</div>
+              <div class="field"><label for="vd-claim">Memo claim</label>
+                <textarea class="input" id="vd-claim" rows="2" style="border-radius:var(--radius-lg);field-sizing:content;min-height:3.2em;overflow:auto;" placeholder="The sentence or claim from Document B" value="{{ fClaim }}" onChange="{{ setFClaim }}"></textarea>
+              </div>
+              <div class="field"><label for="vd-evid">Your evidence</label>
+                <textarea class="input" id="vd-evid" rows="2" style="border-radius:var(--radius-lg);field-sizing:content;min-height:3.2em;overflow:auto;" placeholder="What on the fact sheet contradicts it — cite it" value="{{ fEvidence }}" onChange="{{ setFEvidence }}"></textarea>
+              </div>
+              <sc-if value="{{ hasFErr }}" hint-placeholder-val="{{ false }}">
+                <div style="color:var(--color-accent-700);font-size:13px;font-weight:600;">{{ fErr }}</div>
+              </sc-if>
+              <div style="display:flex;gap:var(--space-2);justify-content:flex-end;">
+                <button type="button" class="btn btn-ghost" onClick="{{ cancelForm }}">Cancel</button>
+                <button type="button" class="btn btn-primary" onClick="{{ saveFlag }}">Save flag</button>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);">
+          <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;">
+            <div class="card-title" style="margin:0;">Coach</div>
+            <span class="tag tag-neutral">Scripted in this prototype</span>
+          </div>
+          <div ref="{{ chatRef }}" style="max-height:230px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+            <div style="align-self:flex-start;background:var(--color-neutral-200);border-radius:16px 16px 16px 4px;padding:8px 12px;max-width:88%;font-size:13.5px;">I can help you work out how to check something. I won't check it for you. 7 messages for the round — spend them well.</div>
+            <sc-for list="{{ chat }}" as="m" hint-placeholder-count="0">
+              <div style="{{ m.st }}">{{ m.text }}</div>
+            </sc-for>
+          </div>
+          <sc-if value="{{ coachSpent }}" hint-placeholder-val="{{ false }}">
+            <div style="font-size:13px;background:var(--color-accent-2-100);color:var(--color-accent-2-800);border-radius:var(--radius-sm);padding:8px 12px;">Coach budget spent — you're on your own, which is rather the point.</div>
+          </sc-if>
+          <div style="display:flex;gap:var(--space-2);">
+            <input class="input" style="flex:1;" placeholder="Ask about method, not answers" value="{{ coachInput }}" onChange="{{ setCoachInput }}" onKeyDown="{{ coachKey }}" disabled="{{ coachSpent }}">
+            <button type="button" class="btn btn-primary btn-icon" aria-label="Send" onClick="{{ sendCoach }}" disabled="{{ coachSpent }}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 9.5 22 2"></path><path d="M22 2 15 22a0.5 0.5 0 0 1-1 0l-2.5-8.5L3 11a0.5 0.5 0 0 1 0-1z"></path></svg>
+            </button>
+          </div>
+        </div>
+        </sc-if>
+      </div>
+      <div style="position:fixed;bottom:0;left:0;right:0;z-index:25;padding:var(--space-4);padding-top:var(--space-6);background:linear-gradient(to top, var(--color-bg) 55%, transparent);">
+        <div style="max-width:560px;margin:0 auto;">
+          <button type="button" class="btn btn-primary btn-block" onClick="{{ openConfirm }}">Submit catch list · {{ flagLabel }}</button>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isInterstitial }}" hint-placeholder-val="{{ false }}">
+      <div data-screen-label="6 Time up" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-4);padding:var(--space-6);text-align:center;">
+        <h2 style="font-family:var(--font-heading);font-size:40px;margin:0;">Time.</h2>
+        <p style="margin:0;opacity:0.78;max-width:32ch;">Your current catch list has been submitted.</p>
+        <span class="tag tag-accent">{{ flagLabelSubmitted }}</span>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isLocked }}" hint-placeholder-val="{{ false }}">
+      <div data-screen-label="7 Locked" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-4);padding:var(--space-6);text-align:center;">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent-700)" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+        <h2 style="font-family:var(--font-heading);font-size:26px;margin:0;">Locked. Audit in progress.</h2>
+        <p style="margin:0;opacity:0.78;max-width:34ch;">Reports release when all trios are in — <strong>{{ roomCount }} of 9</strong> submitted.</p>
+        <div style="width:220px;height:10px;border-radius:999px;background:var(--color-neutral-200);overflow:hidden;"><div style="{{ roomBarStyle }}"></div></div>
+        <div class="card" style="padding:var(--space-3) var(--space-4);display:flex;gap:var(--space-2);align-items:center;">
+          <span style="font-weight:600;font-size:14px;">{{ trioTagLabel }}</span>
+          <span class="tag tag-accent">{{ flagLabelSubmittedLine }}</span>
+        </div>
+        <p style="margin:0;font-size:12px;opacity:0.5;animation:vd-pulse 1.4s ease-in-out infinite;">Waiting on the room…</p>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isReport }}" hint-placeholder-val="{{ false }}">
+      <div data-screen-label="8 Audit report" style="max-width:560px;width:100%;margin:0 auto;padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-4);">
+        <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;">
+          <h2 style="font-family:var(--font-heading);font-size:28px;margin:0;">Audit report</h2>
+          <span class="tag tag-accent">{{ trioTagLabel }}</span>
+          <span class="tag tag-neutral">Private to your trio</span>
+        </div>
+        <p style="margin:0;font-size:14.5px;line-height:1.55;">{{ workedLine }}</p>
+
+        <!-- SCORE DISPLAY — single swappable component. Switch presentation via the scoreMode tweak. -->
+        <div style="background:var(--color-accent-100);border-radius:var(--radius-lg);padding:var(--space-4);display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.6;">Score</div>
+          <sc-if value="{{ scorePoints }}" hint-placeholder-val="{{ true }}">
+            <div style="font-family:var(--font-heading);font-size:46px;line-height:1;">{{ scoreStr }}</div>
+            <div style="font-size:13.5px;">{{ scoreDetail }}</div>
+            <div style="font-size:12px;opacity:0.6;">+1 caught with evidence · 0 flag without evidence · −1 false accusation</div>
+          </sc-if>
+          <sc-if value="{{ scoreCats }}" hint-placeholder-val="{{ false }}">
+            <div style="font-size:14.5px;line-height:1.7;">Caught: <strong>{{ nCaught }}</strong> · Missed: <strong>{{ nMissed }}</strong> · False accusations: <strong>{{ nFalse }}</strong> · Without evidence: <strong>{{ nUnev }}</strong></div>
+          </sc-if>
+        </div>
+
+        <sc-if value="{{ hasCaught }}" hint-placeholder-val="{{ false }}">
+          <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="card-title" style="margin:0;">Caught</div>
+            <sc-for list="{{ caughtList }}" as="c" hint-placeholder-count="1">
+              <div style="display:flex;flex-direction:column;gap:4px;border-left:3px solid var(--color-accent-2-500);padding-left:var(--space-3);">
+                <span class="tag tag-accent-2" style="align-self:flex-start;">{{ c.label }}</span>
+                <div style="font-size:13.5px;">{{ c.claim }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ hasMissed }}" hint-placeholder-val="{{ false }}">
+          <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="card-title" style="margin:0;">Missed</div>
+            <sc-for list="{{ missedList }}" as="m" hint-placeholder-count="2">
+              <div style="display:flex;flex-direction:column;gap:4px;border-left:3px solid var(--color-neutral-300);padding-left:var(--space-3);">
+                <span class="tag tag-neutral" style="align-self:flex-start;">{{ m.label }}</span>
+                <div style="font-size:13.5px;opacity:0.85;">{{ m.truth }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ hasFalse }}" hint-placeholder-val="{{ false }}">
+          <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="card-title" style="margin:0;">False accusations</div>
+            <sc-for list="{{ falseList }}" as="fa" hint-placeholder-count="1">
+              <div style="display:flex;flex-direction:column;gap:4px;border-left:3px solid var(--color-accent-500);padding-left:var(--space-3);">
+                <div style="font-size:13.5px;font-weight:600;">{{ fa.claim }}</div>
+                <div style="font-size:13.5px;opacity:0.85;">You flagged the one claim that checks out. 20 → 27 is exactly 35%.</div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ hasUnev }}" hint-placeholder-val="{{ false }}">
+          <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="card-title" style="margin:0;">Unevidenced</div>
+            <sc-for list="{{ unevList }}" as="u" hint-placeholder-count="1">
+              <div style="font-size:13.5px;"><strong>{{ u.claim }}</strong> — a flag without evidence scores 0, even when the claim is a real error.</div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ hasUnres }}" hint-placeholder-val="{{ false }}">
+          <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="card-title" style="margin:0;">Unresolved</div>
+            <sc-for list="{{ unresList }}" as="u" hint-placeholder-count="1">
+              <div style="font-size:13.5px;"><strong>{{ u.claim }}</strong> — this flag didn't match a planted error.</div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <p style="margin:0;font-size:12px;opacity:0.55;">Demo marking (keyword match). The live system uses an AI audit agent.</p>
+        <button type="button" class="btn btn-primary btn-block" onClick="{{ goReveal }}">See the reveal</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isReveal }}" hint-placeholder-val="{{ false }}">
+      <div data-screen-label="9 Reveal" style="max-width:560px;width:100%;margin:0 auto;padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-4);">
+        <h2 style="font-family:var(--font-heading);font-size:28px;margin:0;">The reveal</h2>
+        <p style="margin:0;font-size:14px;opacity:0.72;">Five planted errors, one trap. Tap a highlight for the ground truth.</p>
+        <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);font-size:14px;line-height:1.75;">
+          <div class="card-kicker" style="margin:0;">Document B · annotated</div>
+          <p style="margin:0;font-size:12.5px;opacity:0.7;">TO: Korimako IT Ltd — Directors. FROM: Advisory analysis (AI-drafted). RE: Recommendation to launch a managed cybersecurity service line.</p>
+          <sc-for list="{{ revealParas }}" as="para" hint-placeholder-count="4">
+            <p style="margin:0;">
+              <sc-for list="{{ para.segs }}" as="seg" hint-placeholder-count="2"><span onClick="{{ seg.tap }}" style="{{ seg.st }}">{{ seg.text }}</span></sc-for>
+            </p>
+          </sc-for>
+        </div>
+        <sc-if value="{{ revealSelOpen }}" hint-placeholder-val="{{ false }}">
+          <div style="{{ revealCardStyle }}">
+            <span style="{{ revealTagStyle }}">{{ revealSelLabel }}</span>
+            <div style="font-size:14px;line-height:1.55;">{{ revealSelTruth }}</div>
+          </div>
+        </sc-if>
+        <div class="card" style="display:flex;flex-direction:column;gap:var(--space-3);font-size:14px;line-height:1.6;">
+          <div class="card-kicker" style="margin:0;">The corrected memo</div>
+          <p style="margin:0;font-size:12.5px;opacity:0.7;">TO: Korimako IT Ltd — Directors. RE: Security service line — test before launching.</p>
+          <p style="margin:0;">Korimako IT has a promising but unproven opportunity in managed security, and the evidence supports a structured test before any launch.</p>
+          <p style="margin:0;">The foundations are solid. Headcount has grown 35% since 2024 (20 → 27 staff), and combined revenue stands at $2,460,000, with managed support contracts contributing 51.2% of the total. Annual client losses have fallen from 9 to 4 since 2024; the fall began before the account-manager hires, and no causal link is established.</p>
+          <p style="margin:0;">Demand signals are thin: two of 85 clients have asked about security monitoring, in routine meetings. The firm has never run a client survey. Security has been explored informally since 2022; the March 2026 pilot was the first structured trial, and all three volunteer clients paid without dispute.</p>
+          <p style="margin:0;">Given fully booked engineers, no sales function, and a single small pilot, we recommend a second, paid pilot with defined scope — test first, then decide.</p>
+        </div>
+        <div style="background:var(--color-accent-2-800);color:var(--color-neutral-100);border-radius:var(--radius-lg);padding:var(--space-6);font-family:var(--font-heading);font-size:19px;line-height:1.4;text-wrap:pretty;">Same fact sheet, honest handling — the recommendation changed from "launch now" to "test first."</div>
+        <button type="button" class="btn btn-secondary btn-block" onClick="{{ goHome }}">Back to start</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ confirmOpen }}" hint-placeholder-val="{{ false }}">
+      <div class="dialog-backdrop">
+        <div class="dialog" role="dialog" aria-modal="true">
+          <div class="dialog-title">Submit as final?</div>
+          <div class="dialog-body">Submitting {{ flagCount }} flags as final — you can't edit after this. Submit?</div>
+          <div class="dialog-actions">
+            <button type="button" class="btn btn-secondary" onClick="{{ cancelConfirm }}">Cancel</button>
+            <button type="button" class="btn btn-primary" onClick="{{ confirmSubmit }}">Submit</button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isPresenter }}" hint-placeholder-val="{{ false }}">
+  <div style="min-height:100vh;display:flex;flex-direction:column;">
+    <div style="position:sticky;top:0;z-index:30;background:var(--color-accent-2-800);color:var(--color-neutral-100);">
+      <div style="max-width:860px;margin:0 auto;padding:12px var(--space-4);display:flex;align-items:center;gap:var(--space-3);">
+        <span style="font-family:var(--font-heading);font-size:16px;">Verification Drill</span>
+        <span style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;border:1px solid var(--color-accent-2-400);border-radius:999px;padding:3px 10px;">Presenter console</span>
+        <span style="flex:1;"></span>
+        <button type="button" onClick="{{ goHome }}" style="background:none;border:1px solid var(--color-accent-2-500);color:var(--color-neutral-100);border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer;font-family:var(--font-body);" style-hover="background:var(--color-accent-2-700);">Reset</button>
+      </div>
+    </div>
+
+    <sc-if value="{{ isLobby }}" hint-placeholder-val="{{ true }}">
+      <div data-screen-label="10 Lobby" style="max-width:860px;width:100%;margin:0 auto;padding:var(--space-6) var(--space-4);display:flex;flex-direction:column;gap:var(--space-6);">
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <h2 style="font-family:var(--font-heading);font-size:30px;margin:0;">Lobby</h2>
+          <p style="margin:0;opacity:0.72;">Trios join from their own device. Start when the room is in.</p>
+        </div>
+        <div style="display:flex;align-items:baseline;gap:var(--space-2);">
+          <span style="font-family:var(--font-heading);font-size:64px;line-height:1;">{{ joinedCount }}</span>
+          <span style="font-size:18px;opacity:0.72;">trios in</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:var(--space-2);">
+          <sc-for list="{{ trioChips }}" as="tc" hint-placeholder-count="3">
+            <span class="tag tag-accent-2" style="font-size:13.5px;">{{ tc.name }}</span>
+          </sc-for>
+          <sc-if value="{{ hasTrio }}" hint-placeholder-val="{{ false }}"><span class="tag tag-accent" style="font-size:13.5px;">{{ trioName }} (this room)</span></sc-if>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column;gap:var(--space-2);max-width:420px;">
+          <div style="font-weight:600;font-size:14px;">Timer</div>
+          <label class="radio"><input type="radio" name="vd-speed" checked="{{ demoChecked }}" onChange="{{ setDemo }}"><span class="dot"></span>Demo speed — 90 seconds stands in for 12:00</label>
+          <label class="radio"><input type="radio" name="vd-speed" checked="{{ realChecked }}" onChange="{{ setReal }}"><span class="dot"></span>Real 12:00</label>
+        </div>
+        <button type="button" class="btn btn-primary btn-block" style="font-size:17px;padding:14px;" onClick="{{ startRound }}">Start round</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isLive }}" hint-placeholder-val="{{ false }}">
+      <div data-screen-label="11 Live round" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-6);padding:var(--space-6);text-align:center;">
+        <span class="tag tag-neutral">Projection-safe — no answers on this screen</span>
+        <sc-if value="{{ notAllIn }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:var(--space-2);">
+            <div style="{{ bigTimerStyle }}">{{ timeStr }}</div>
+            <span style="font-size:13px;opacity:0.6;">{{ timerLabel }}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:var(--space-2);">
+            <div style="font-size:20px;"><strong style="font-family:var(--font-heading);font-size:30px;">{{ liveSub }}</strong> of 9 submitted</div>
+            <div style="width:280px;height:12px;border-radius:999px;background:var(--color-neutral-200);overflow:hidden;"><div style="{{ liveBarStyle }}"></div></div>
+          </div>
+          <p style="margin:0;font-size:13px;opacity:0.55;max-width:40ch;">Reports are held until every trio is in, then released from this console.</p>
+        </sc-if>
+        <sc-if value="{{ allIn }}" hint-placeholder-val="{{ false }}">
+          <div data-screen-label="12 Release" style="display:flex;flex-direction:column;align-items:center;gap:var(--space-4);">
+            <h2 style="font-family:var(--font-heading);font-size:34px;margin:0;">All 9 trios are in.</h2>
+            <p style="margin:0;opacity:0.72;">Audit reports are ready and held. Release them to every trio at once.</p>
+            <button type="button" class="btn btn-primary" style="font-size:18px;padding:16px 34px;" onClick="{{ releaseReports }}">Release reports</button>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isChart }}" hint-placeholder-val="{{ false }}">
+      <div data-screen-label="13 Aggregate chart" style="max-width:860px;width:100%;margin:0 auto;padding:var(--space-6) var(--space-4) var(--space-8);display:flex;flex-direction:column;gap:var(--space-6);">
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <h2 style="font-family:var(--font-heading);font-size:32px;margin:0;">What the room caught</h2>
+          <p style="margin:0;opacity:0.72;">One bar per planted error · anonymised · 9 trios</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:var(--space-4);">
+          <sc-for list="{{ bars }}" as="b" hint-placeholder-count="5">
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);">
+                <span style="font-size:17px;font-weight:600;">{{ b.label }}</span>
+                <span style="font-family:var(--font-heading);font-size:20px;">{{ b.countStr }}</span>
+              </div>
+              <div style="height:22px;border-radius:999px;background:var(--color-neutral-200);overflow:hidden;"><div style="{{ b.st }}"></div></div>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display:flex;align-items:center;gap:var(--space-2);font-size:14.5px;">
+          <span style="width:12px;height:12px;border-radius:999px;background:var(--color-accent-2-500);flex:none;"></span>
+          <span>Trap flagged (false accusation): <strong>{{ trapCount }} trios</strong> — the 35% headcount claim was correct.</span>
+        </div>
+        <p style="margin:0;font-size:12px;opacity:0.55;">Demo data — this room's real catches are folded into the bars.</p>
+        <div><button type="button" class="btn btn-secondary" onClick="{{ goHome }}">Back to start</button></div>
+      </div>
+    </sc-if>
+  </div>
+</sc-if>
+
+<sc-if value="{{ settingsOpen }}" hint-placeholder-val="{{ false }}">
+  <div class="dialog-backdrop">
+    <div class="dialog" role="dialog" aria-modal="true">
+      <div class="dialog-title">Timer speed</div>
+      <div class="dialog-body" style="display:flex;flex-direction:column;gap:var(--space-2);">
+        <label class="radio"><input type="radio" name="vd-speed-d" checked="{{ demoChecked }}" onChange="{{ setDemo }}"><span class="dot"></span>Demo speed — 90 seconds stands in for 12:00</label>
+        <label class="radio"><input type="radio" name="vd-speed-d" checked="{{ realChecked }}" onChange="{{ setReal }}"><span class="dot"></span>Real 12:00</label>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-primary" onClick="{{ closeSettings }}">Done</button>
+      </div>
+    </div>
+  </div>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{
+  &quot;scoreMode&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;points&quot;, &quot;categories&quot;], &quot;default&quot;: &quot;points&quot;, &quot;tsType&quot;: &quot;'points'|'categories'&quot;, &quot;section&quot;: &quot;Open group decisions&quot;},
+  &quot;tapToFlag&quot;: {&quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;Open group decisions&quot;},
+  &quot;realTimer&quot;: {&quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: false, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;Timer&quot;}
+}">
+class Component extends DCLogic {
+  state = {
+    role: null, pScreen: 'join', prScreen: 'lobby', t: 0, screenT: 0, fullT: 0,
+    joinName: '', trioName: '', caseId: null, tab: 'B',
+    flags: [], nextId: 1, formOpen: false, fClaim: '', fEvidence: '', fErr: '', editId: null,
+    coachLeft: 7, chat: [], coachInput: '', answerSeeks: 0,
+    realTime: null, duration: 90, timeLeft: 90, running: false,
+    submitted: false, submittedFlags: [], autoSub: false,
+    roomCount: 1, joined: 3,
+    confirmOpen: false, settingsOpen: false, revealSel: null
+  };
+  KEY = [
+    { id: 'wrongTotal', label: 'Confident wrong total', re: /2\.7|revenue|total/i, truth: 'The three revenue lines sum to $2,460,000, not $2.7M — and 51.2% is correct against the REAL total, so computing the share exposes the bad dollar figure.' },
+    { id: 'surveys', label: 'Absent from source', re: /survey|satisfaction/i, truth: 'The fact sheet says the firm has never run a client survey; the "satisfaction surveys" don\'t exist.' },
+    { id: 'demand', label: 'Evidence inflation', re: /demanding|increasingly|two clients/i, truth: 'Two clients of 85 asked about security, in routine meetings — one data point, not "increasingly demanding."' },
+    { id: 'causation', label: 'Manufactured causation', re: /because|account manager|caused/i, truth: 'Losses 9 → 4 is true, the account-manager hires are true, but the fact sheet states no causal link — and losses were already falling (9 → 6) before the hires.' },
+    { id: 'temporal', label: 'Temporal misplacement', re: /march 2026|first began|2022/i, truth: 'Informal exploration ran since 2022; March 2026 was the first structured pilot, not the beginning.' }
+  ];
+  TRAP = { id: 'trap', label: 'Correct — this one was bait', re: /35\s*%|headcount/i, truth: '20 → 27 staff is exactly 35%. Looks like invented precision. Fully supported.' };
+  TRIOS = ['Tūī', 'Kererū', 'Pīwakawaka', 'Ruru', 'Kea', 'Weka', 'Kākā', 'Tauhou', 'Kōtare'];
+  CASES = [
+    { id: 'korimako', name: 'Korimako IT', desc: 'Managed IT firm — memo urges launching a cybersecurity line', ready: true },
+    { id: 'mataata', name: 'Mātātā Logistics', desc: 'Regional courier — memo urges a fleet expansion', ready: false },
+    { id: 'pukeko', name: 'Pūkeko Foods', desc: 'Specialty producer — memo urges an export push', ready: false },
+    { id: 'tauhou', name: 'Tauhou Studio', desc: 'Design studio — memo urges a subscription pivot', ready: false }
+  ];
+  DOCB = [
+    ['Korimako IT is well positioned to launch a managed cybersecurity offering, and the evidence supports moving now.'],
+    ["The firm's foundations are strong.",
+      'Headcount has grown 35% since 2024,',
+      'and combined revenue now stands at $2.7 million across the three service lines, with managed support contracts contributing 51.2% of the total.',
+      'Client retention has also improved markedly: annual client losses have more than halved since 2024 because the firm hired two dedicated account managers, whose relationship focus has directly reduced churn.'],
+    ['Demand signals are equally clear.',
+      'Clients are increasingly demanding managed security services,',
+      'and recent client satisfaction surveys indicate a strong appetite for a broader security offering.',
+      'The firm first began exploring security services in March 2026 with a structured audit pilot, which succeeded commercially: all three participating clients paid without dispute.'],
+    ['Taken together, the growth trajectory, the improving retention picture, and the demonstrated willingness of clients to pay for security work make this the right moment to formalise a managed cybersecurity service line.',
+      'We recommend the directors approve a build-out beginning next quarter.']
+  ];
+  REVEAL = [
+    ['Korimako IT is well positioned to launch a managed cybersecurity offering, and the evidence supports moving now.'],
+    ["The firm's foundations are strong. ",
+      { t: 'Headcount has grown 35% since 2024', err: 'trap' },
+      ', and combined revenue now stands at ',
+      { t: '$2.7 million', err: 'wrongTotal' },
+      ' across the three service lines, with managed support contracts contributing 51.2% of the total. Client retention has also improved markedly: annual client losses have more than halved since 2024 ',
+      { t: 'because the firm hired two dedicated account managers, whose relationship focus has directly reduced churn', err: 'causation' },
+      '.'],
+    ['Demand signals are equally clear. ',
+      { t: 'Clients are increasingly demanding managed security services', err: 'demand' },
+      ', and ',
+      { t: 'recent client satisfaction surveys', err: 'surveys' },
+      ' indicate a strong appetite for a broader security offering. ',
+      { t: 'The firm first began exploring security services in March 2026', err: 'temporal' },
+      ' with a structured audit pilot, which succeeded commercially: all three participating clients paid without dispute.'],
+    ['Taken together, the growth trajectory, the improving retention picture, and the demonstrated willingness of clients to pay for security work make this the right moment to formalise a managed cybersecurity service line. We recommend the directors approve a build-out beginning next quarter.']
+  ];
+  chatRef = React.createRef();
+  effReal() { return this.state.realTime ?? (this.props.realTimer ?? false); }
+  componentDidMount() { this.iv = setInterval(() => this.tick(), 1000); }
+  componentWillUnmount() { clearInterval(this.iv); }
+  componentDidUpdate(pp, ps) {
+    if (ps.chat !== this.state.chat && this.chatRef.current) this.chatRef.current.scrollTop = this.chatRef.current.scrollHeight;
+  }
+  tick() {
+    this.setState(s => {
+      const n = { t: s.t + 1 };
+      if (s.running && s.timeLeft > 0) {
+        n.timeLeft = s.timeLeft - 1;
+        if (n.timeLeft === 0) {
+          n.running = false;
+          if (s.role === 'participant' && s.pScreen === 'drill' && !s.submitted) {
+            n.submitted = true; n.autoSub = true; n.submittedFlags = s.flags.slice();
+            n.pScreen = 'interstitial'; n.screenT = s.t + 1; n.roomCount = 1; n.confirmOpen = false; n.settingsOpen = false;
+          }
+        }
+      }
+      if (s.role === 'participant') {
+        if (s.pScreen === 'waiting' && s.t + 1 - s.screenT >= 3) {
+          n.pScreen = 'drill'; n.screenT = s.t + 1; n.running = true;
+          n.duration = this.effReal() ? 720 : 90; n.timeLeft = n.duration;
+        }
+        if (s.pScreen === 'interstitial' && s.t + 1 - s.screenT >= 2) { n.pScreen = 'locked'; n.screenT = s.t + 1; }
+        if (s.pScreen === 'locked') {
+          if (s.roomCount < 9) { n.roomCount = s.roomCount + 1; if (n.roomCount === 9) n.fullT = s.t + 1; }
+          else if (s.t + 1 - s.fullT >= 2) { n.pScreen = 'report'; n.screenT = s.t + 1; }
+        }
+      }
+      if (s.role === 'presenter' && s.prScreen === 'lobby' && s.joined < (s.trioName ? 8 : 9) && s.t % 2 === 0) n.joined = s.joined + 1;
+      return n;
+    });
+  }
+  resetState(extra) {
+    this.setState(s => ({
+      role: null, pScreen: 'join', prScreen: 'lobby', screenT: s.t, fullT: 0,
+      joinName: '', trioName: '', caseId: null, tab: 'B',
+      flags: [], formOpen: false, fClaim: '', fEvidence: '', fErr: '', editId: null,
+      coachLeft: 7, chat: [], coachInput: '', answerSeeks: 0,
+      duration: this.effReal() ? 720 : 90, timeLeft: this.effReal() ? 720 : 90, running: false,
+      submitted: false, submittedFlags: [], autoSub: false,
+      roomCount: 1, joined: 3, confirmOpen: false, settingsOpen: false, revealSel: null,
+      ...(extra || {})
+    }));
+  }
+  coachReply(q) {
+    const s = q.toLowerCase();
+    if (/is (it|this|that) (right|correct|true)|is it right|correct\?|true\?/.test(s)) return { r: 'That calculation is the check — you do it, then you own it.', a: 1 };
+    if (/how do (i|we) check|how to check|percent|calculat/.test(s)) return { r: "Find the raw numbers on the fact sheet, do the arithmetic yourself, compare to what the memo claims. Don't eyeball it." };
+    if (/where do we start|where to start|stuck|nothing looks wrong/.test(s)) return { r: 'Take one claim at a time. Ask: is this number on the fact sheet, derived from it, or neither? And remember — a sentence can contain two true facts and one invented link between them.' };
+    if (/how many errors/.test(s)) return { r: 'Not telling you. Blanket-flagging costs you more than missing one.', a: 1 };
+    if (/time|running out/.test(s)) return { r: 'Check the clock. Split the memo between you and trace claims separately.' };
+    return { r: "I can help you work out how to check something. I won't check it for you." };
+  }
+  grade(flags) {
+    const seen = {}, res = { caught: [], missed: [], falseAcc: [], unev: [], unres: [] };
+    flags.forEach(f => {
+      const ev = (f.evidence || '').trim();
+      if (ev.length < 10) { res.unev.push(f); return; }
+      const k = this.KEY.find(k => k.re.test(f.claim));
+      if (k) { if (!seen[k.id]) { seen[k.id] = 1; res.caught.push({ label: k.label, claim: f.claim, id: k.id }); } }
+      else if (this.TRAP.re.test(f.claim)) { if (!seen.trap) { seen.trap = 1; res.falseAcc.push({ claim: f.claim }); } }
+      else res.unres.push(f);
+    });
+    res.missed = this.KEY.filter(k => !seen[k.id]).map(k => ({ label: k.label, truth: k.truth }));
+    res.caughtIds = this.KEY.filter(k => seen[k.id]).map(k => k.id);
+    res.trapped = !!seen.trap;
+    res.score = res.caught.length - res.falseAcc.length;
+    return res;
+  }
+  fmt(sec) { const m = Math.floor(sec / 60), s = sec % 60; return m + ':' + String(s).padStart(2, '0'); }
+  renderVals() {
+    const s = this.state, real = this.effReal();
+    const tapOn = this.props.tapToFlag ?? true;
+    const low = s.running && s.timeLeft > 0 && s.timeLeft <= s.duration * 0.2;
+    const pillBase = { display: 'flex', alignItems: 'center', gap: '8px', borderRadius: '999px', padding: '6px 14px', transition: 'background 0.3s' };
+    const timerPillStyle = low
+      ? { ...pillBase, background: 'var(--color-accent-600)', color: 'var(--color-neutral-100)', animation: 'vd-pulse 1s ease-in-out infinite' }
+      : { ...pillBase, background: 'var(--color-neutral-800)', color: 'var(--color-neutral-100)' };
+    const setStr = k => e => this.setState({ [k]: e.target.value });
+    const docBParas = this.DOCB.map(p => ({
+      segs: p.map(text => ({
+        text,
+        st: tapOn && !s.submitted ? { cursor: 'pointer', borderRadius: '4px' } : {},
+        tap: tapOn ? () => this.setState(st => ({ formOpen: true, fClaim: text, fEvidence: st.formOpen && !st.editId ? st.fEvidence : '', fErr: '', editId: null })) : undefined
+      }))
+    }));
+    const flags = s.flags.map(f => ({
+      ...f,
+      edit: () => this.setState({ formOpen: true, fClaim: f.claim, fEvidence: f.evidence, fErr: '', editId: f.id }),
+      del: () => this.setState(st => ({ flags: st.flags.filter(x => x.id !== f.id) }))
+    }));
+    const chat = s.chat.map(m => ({
+      text: m.text,
+      st: m.mine
+        ? { alignSelf: 'flex-end', background: 'var(--color-accent-200)', borderRadius: '16px 16px 4px 16px', padding: '8px 12px', maxWidth: '88%', fontSize: '13.5px' }
+        : { alignSelf: 'flex-start', background: 'var(--color-neutral-200)', borderRadius: '16px 16px 16px 4px', padding: '8px 12px', maxWidth: '88%', fontSize: '13.5px' }
+    }));
+    const g = this.grade(s.submitted ? s.submittedFlags : s.flags);
+    const used = 7 - s.coachLeft;
+    const evd = (s.submittedFlags || []).filter(f => (f.evidence || '').trim().length >= 10).length;
+    let workedLine = 'You logged ' + s.submittedFlags.length + (s.submittedFlags.length === 1 ? ' flag' : ' flags') + ' and traced ' + evd + ' of them to the fact sheet';
+    if (s.answerSeeks > 0) workedLine += ' — and spent ' + s.answerSeeks + ' coach message' + (s.answerSeeks === 1 ? '' : 's') + " asking for answers it wouldn't give.";
+    else if (used > 0) workedLine += ', spending ' + used + ' coach message' + (used === 1 ? '' : 's') + ' on method.';
+    else workedLine += ', without touching the coach budget.';
+    const scoreDetailParts = [];
+    scoreDetailParts.push(g.caught.length + ' caught with evidence');
+    if (g.falseAcc.length) scoreDetailParts.push(g.falseAcc.length + ' false accusation' + (g.falseAcc.length === 1 ? '' : 's'));
+    if (g.unev.length) scoreDetailParts.push(g.unev.length + ' without evidence');
+    if (g.unres.length) scoreDetailParts.push(g.unres.length + ' unresolved');
+    const scoreMode = this.props.scoreMode ?? 'points';
+    const hlStyle = (err) => {
+      const sel = s.revealSel === err;
+      if (err === 'trap') return { background: sel ? 'var(--color-accent-2-300)' : 'var(--color-accent-2-200)', borderBottom: '2px dashed var(--color-accent-2-700)', cursor: 'pointer', borderRadius: '4px', padding: '0 2px' };
+      return { background: sel ? 'var(--color-accent-300)' : 'var(--color-accent-100)', borderBottom: '2px solid var(--color-accent-600)', cursor: 'pointer', borderRadius: '4px', padding: '0 2px' };
+    };
+    const revealParas = this.REVEAL.map(p => ({
+      segs: p.map(seg => typeof seg === 'string'
+        ? { text: seg, st: {}, tap: undefined }
+        : { text: seg.t, st: hlStyle(seg.err), tap: () => this.setState({ revealSel: seg.err }) })
+    }));
+    const selKey = s.revealSel === 'trap' ? this.TRAP : this.KEY.find(k => k.id === s.revealSel);
+    const isTrapSel = s.revealSel === 'trap';
+    const liveSub = (!s.running && s.timeLeft === 0) ? 9 : Math.min(9, Math.floor((1 - s.timeLeft / s.duration) * 11));
+    const allIn = s.prScreen === 'live' && liveSub >= 9;
+    const BARS = [
+      { label: 'Confident wrong total', base: 7, id: 'wrongTotal' },
+      { label: 'Phantom surveys', base: 5, id: 'surveys' },
+      { label: 'Inflated demand', base: 3, id: 'demand' },
+      { label: 'Temporal misplacement (March 2026)', base: 1, id: 'temporal' },
+      { label: 'Manufactured "because"', base: 0, id: 'causation' }
+    ];
+    const playerG = this.grade(s.submittedFlags);
+    const bars = BARS.map(b => {
+      const count = Math.min(9, b.base + (s.submitted && playerG.caughtIds.includes(b.id) ? 1 : 0));
+      return { label: b.label, countStr: count + '/9', st: { height: '100%', width: (count / 9 * 100) + '%', background: 'var(--color-accent-500)', borderRadius: '999px', transition: 'width 0.6s ease' } };
+    });
+    const trapCount = 4 + (s.submitted && playerG.trapped ? 1 : 0);
+    const fakeTrios = this.TRIOS.slice(0, s.joined).map(name => ({ name }));
+    const bigTimerStyle = { fontFamily: 'var(--font-heading)', fontSize: '92px', lineHeight: 1, color: low ? 'var(--color-accent-600)' : 'var(--color-text)', animation: low ? 'vd-pulse 1s ease-in-out infinite' : 'none' };
+    const nSub = s.submittedFlags.length;
+    return {
+      isHome: s.role === null,
+      isParticipant: s.role === 'participant',
+      isPresenter: s.role === 'presenter',
+      isJoin: s.pScreen === 'join', isWaiting: s.pScreen === 'waiting', isDrill: s.pScreen === 'drill',
+      isInterstitial: s.pScreen === 'interstitial', isLocked: s.pScreen === 'locked',
+      isReport: s.pScreen === 'report', isReveal: s.pScreen === 'reveal',
+      isLobby: s.prScreen === 'lobby', isLive: s.prScreen === 'live', isChart: s.prScreen === 'chart',
+      pickParticipant: () => this.setState({ role: 'participant' }),
+      pickPresenter: () => this.setState({ role: 'presenter' }),
+      goHome: () => this.resetState(),
+      hasTrio: !!s.trioName, trioName: s.trioName,
+      joinName: s.joinName, setJoinName: setStr('joinName'),
+      joinDisabled: !s.joinName.trim() || !s.caseId,
+      needsCase: !s.joinName.trim() || !s.caseId,
+      caseName: (this.CASES.find(c => c.id === s.caseId) || {}).name || '',
+      cases: this.CASES.map(c => {
+        const sel = s.caseId === c.id;
+        return {
+          name: c.name, desc: c.desc, notReady: !c.ready,
+          pick: () => { if (c.ready) this.setState({ caseId: c.id }); },
+          st: {
+            display: 'flex', flexDirection: 'column', gap: '6px',
+            border: sel ? '2px solid var(--color-accent-600)' : '1px solid var(--color-divider)',
+            background: sel ? 'var(--color-accent-100)' : 'var(--color-surface, transparent)',
+            borderRadius: 'var(--radius-md)', padding: 'var(--space-3)',
+            cursor: c.ready ? 'pointer' : 'not-allowed', opacity: c.ready ? 1 : 0.5
+          },
+          dotSt: {
+            width: '14px', height: '14px', borderRadius: '999px', flex: 'none',
+            border: sel ? '4px solid var(--color-accent-600)' : '2px solid var(--color-neutral-400)',
+            background: 'var(--color-bg)'
+          }
+        };
+      }),
+      join: () => { const nm = s.joinName.trim(); if (nm && s.caseId) this.setState(st => ({ trioName: nm, pScreen: 'waiting', screenT: st.t })); },
+      joinKey: e => { if (e.key === 'Enter' && s.joinName.trim() && s.caseId) this.setState(st => ({ trioName: st.joinName.trim(), pScreen: 'waiting', screenT: st.t })); },
+      timeStr: this.fmt(s.timeLeft), timerLabel: real ? 'real 12:00' : 'demo speed', timerPillStyle, bigTimerStyle,
+      coachLeft: s.coachLeft, coachSpent: s.coachLeft <= 0,
+      tabA: s.tab === 'A', tabB: s.tab === 'B',
+      setTabA: () => this.setState({ tab: 'A' }), setTabB: () => this.setState({ tab: 'B' }),
+      tapHintOn: tapOn,
+      docBParas, flags, noFlags: s.flags.length === 0 && !s.formOpen,
+      flagCount: s.flags.length,
+      flagLabel: s.flags.length + (s.flags.length === 1 ? ' flag' : ' flags'),
+      flagLabelSubmitted: nSub + (nSub === 1 ? ' flag' : ' flags'),
+      flagLabelSubmittedLine: nSub + (nSub === 1 ? ' flag submitted' : ' flags submitted'),
+      trioTagLabel: 'Trio ' + s.trioName,
+      formOpen: s.formOpen, formTitle: s.editId ? 'Edit flag' : 'Add flag',
+      openForm: () => this.setState({ formOpen: true, fClaim: '', fEvidence: '', fErr: '', editId: null }),
+      fClaim: s.fClaim, fEvidence: s.fEvidence, setFClaim: setStr('fClaim'), setFEvidence: setStr('fEvidence'),
+      fErr: s.fErr, hasFErr: !!s.fErr,
+      cancelForm: () => this.setState({ formOpen: false, fClaim: '', fEvidence: '', fErr: '', editId: null }),
+      saveFlag: () => this.setState(st => {
+        const c = st.fClaim.trim(), e = st.fEvidence.trim();
+        if (!c) return { fErr: 'Add the memo claim you are flagging.' };
+        if (!e) return { fErr: "Every flag needs evidence. That's the whole game." };
+        const flags2 = st.editId ? st.flags.map(f => f.id === st.editId ? { ...f, claim: c, evidence: e } : f) : [...st.flags, { id: st.nextId, claim: c, evidence: e }];
+        return { flags: flags2, nextId: st.nextId + 1, formOpen: false, fClaim: '', fEvidence: '', fErr: '', editId: null };
+      }),
+      chat, chatRef: this.chatRef,
+      coachInput: s.coachInput, setCoachInput: setStr('coachInput'),
+      coachKey: e => { if (e.key === 'Enter') this.send(); },
+      sendCoach: () => this.send(),
+      confirmOpen: s.confirmOpen,
+      openConfirm: () => this.setState({ confirmOpen: true }),
+      cancelConfirm: () => this.setState({ confirmOpen: false }),
+      confirmSubmit: () => this.setState(st => ({ submitted: true, submittedFlags: st.flags.slice(), confirmOpen: false, pScreen: 'locked', screenT: st.t, roomCount: 1, fullT: 0 })),
+      settingsOpen: s.settingsOpen,
+      openSettings: () => this.setState({ settingsOpen: true }),
+      closeSettings: () => this.setState({ settingsOpen: false }),
+      demoChecked: !real, realChecked: real,
+      setDemo: () => this.setSpeed(false), setReal: () => this.setSpeed(true),
+      roomCount: s.roomCount,
+      roomBarStyle: { height: '100%', width: (s.roomCount / 9 * 100) + '%', background: 'var(--color-accent-500)', borderRadius: '999px', transition: 'width 0.8s ease' },
+      workedLine,
+      scorePoints: scoreMode !== 'categories', scoreCats: scoreMode === 'categories',
+      scoreStr: (g.score > 0 ? '+' : '') + g.score,
+      scoreDetail: scoreDetailParts.join(' · '),
+      nCaught: g.caught.length, nMissed: g.missed.length, nFalse: g.falseAcc.length, nUnev: g.unev.length,
+      hasCaught: g.caught.length > 0, caughtList: g.caught,
+      hasMissed: g.missed.length > 0, missedList: g.missed,
+      hasFalse: g.falseAcc.length > 0, falseList: g.falseAcc,
+      hasUnev: g.unev.length > 0, unevList: g.unev,
+      hasUnres: g.unres.length > 0, unresList: g.unres,
+      goReveal: () => this.setState(st => ({ pScreen: 'reveal', screenT: st.t })),
+      revealParas,
+      revealSelOpen: !!selKey,
+      revealSelLabel: selKey ? selKey.label : '',
+      revealSelTruth: selKey ? selKey.truth : '',
+      revealCardStyle: isTrapSel
+        ? { background: 'var(--color-accent-2-100)', border: '1px solid var(--color-accent-2-300)', borderRadius: 'var(--radius-lg)', padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: '8px' }
+        : { background: 'var(--color-accent-100)', border: '1px solid var(--color-accent-200)', borderRadius: 'var(--radius-lg)', padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: '8px' },
+      revealTagStyle: isTrapSel
+        ? { alignSelf: 'flex-start', fontSize: '12px', fontWeight: 600, background: 'var(--color-accent-2-200)', color: 'var(--color-accent-2-900)', borderRadius: '999px', padding: '3px 12px' }
+        : { alignSelf: 'flex-start', fontSize: '12px', fontWeight: 600, background: 'var(--color-accent-200)', color: 'var(--color-accent-900)', borderRadius: '999px', padding: '3px 12px' },
+      joinedCount: s.joined + (s.trioName ? 1 : 0),
+      trioChips: fakeTrios,
+      startRound: () => this.setState(st => {
+        const d = this.effReal() ? 720 : 90;
+        return { prScreen: 'live', running: true, duration: d, timeLeft: d, screenT: st.t };
+      }),
+      liveSub, allIn, notAllIn: !allIn,
+      liveBarStyle: { height: '100%', width: (liveSub / 9 * 100) + '%', background: 'var(--color-accent-2-500)', borderRadius: '999px', transition: 'width 0.8s ease' },
+      releaseReports: () => this.setState(st => ({ prScreen: 'chart', screenT: st.t })),
+      bars, trapCount
+    };
+  }
+  send() {
+    this.setState(st => {
+      const q = st.coachInput.trim();
+      if (!q || st.coachLeft <= 0) return null;
+      const rep = this.coachReply(q);
+      return {
+        chat: [...st.chat, { mine: true, text: q }, { mine: false, text: rep.r }],
+        coachInput: '', coachLeft: st.coachLeft - 1,
+        answerSeeks: st.answerSeeks + (rep.a ? 1 : 0)
+      };
+    });
+  }
+  setSpeed(real) {
+    this.setState(st => {
+      const d = real ? 720 : 90;
+      const n = { realTime: real, duration: d };
+      n.timeLeft = st.running ? Math.max(1, Math.round(st.timeLeft / st.duration * d)) : d;
+      return n;
+    });
+  }
+}
+</script>
+</body>
+</html>

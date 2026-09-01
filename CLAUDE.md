@@ -1,0 +1,108 @@
+# CLAUDE.md — Verification Drill
+
+## What this is
+
+A classroom activity for a 30-minute postgraduate seminar at the University of Waikato
+(DIGIB558). Groups of three students — "trios", sharing one phone — check an AI-drafted
+business memo against a source fact sheet and flag every claim the fact sheet doesn't
+support. An AI coach helps with method but never verifies anything. An audit agent grades
+each trio's flags. The presenter team runs the room and releases results.
+
+This is a graded student assignment, not a commercial product.
+
+## The two reference documents
+
+Both sit in the repository root, alongside this file.
+
+**`VERIFICATION_DRILL_SPEC.md`** is the single source of truth. Read the relevant sections
+before writing anything.
+
+**`Verification Drill.dc.html`** is the front-end prototype: a single self-contained file
+with no backend, where multi-device behaviour is faked with timers, the coach is scripted,
+and the answer key sits in client code. It is a **design reference only** — visual design,
+on-screen wording, interaction detail. It is not code to copy, and it is out of date in
+three ways:
+
+1. It shows one round. The activity now runs two, with a debrief between them.
+2. Its join screen offers a scenario picker. Scenarios are now dealt out at round start
+   and nobody chooses.
+3. Its business cases are placeholder companies (Mātātā Logistics, Pūkeko Foods, Tauhou
+   Studio) that were never real. The four actual scenarios are in the spec.
+
+Where the prototype and the spec disagree, the spec wins on behaviour and data; the
+prototype wins on appearance and copy.
+
+## Hard rules
+
+**This repository is public and git history is permanent.** Anything committed stays
+readable forever, including files deleted later.
+
+1. No API keys, tokens, or secrets are ever committed. The Gemini key lives only in
+   Cloudflare's secret store, set with `wrangler secret put`. Never in a file, never
+   "temporarily to test it".
+2. No answer keys, corrected memos, ground truths, or marking fixtures are committed
+   before the seminar has been delivered. They are held locally and pushed once,
+   afterwards. If a task seems to require one in the repo, stop and ask.
+3. No answer data may reach a participant device before that round's reports are
+   released. This is the activity's central guarantee — if it leaks, the exercise
+   doesn't work, in front of a class.
+4. The presenter console gets projected onto a wall in front of the participants whose
+   work it describes. Its payload must be incapable of containing flags, scores, claim
+   identifiers, or ground truths.
+
+Rule 2 applies to the prototype as well: it currently carries an answer key in its client
+code. Do not copy that pattern, and do not lift scenario answer data out of it into any
+file that gets committed.
+
+## Stack
+
+TypeScript. Cloudflare Workers. Durable Objects with the SQLite storage backend — one
+object per session, holding live state and persistence. WebSockets hosted in that same
+object for realtime. Google Gemini for the coach and the audit agent, server-side only.
+
+Do not introduce a database, a message service, an auth provider, or a framework that
+isn't already here. If something seems to need one, say so and wait.
+
+## Layout
+
+    /docs      public website, served by GitHub Pages
+    /drill     Worker source, wrangler.toml, Durable Object classes, migrations
+    /content   scenario material safe to publish (fact sheets, memos)
+
+Two client bundles ship from `/drill`: `participant/` and `console/`. The split is a
+security boundary, not a preference — the console bundle must contain no code path
+capable of rendering flags, scores, or answers, so an accidental import isn't available.
+
+## Terminology — use these exact words in every label, identifier, message and comment
+
+**presenter team** (the four students running it) · **participants** (the class) ·
+**trio** · **trio member** · **Document A** (fact sheet) · **Document B** (memo) ·
+**flag** · **catch list** · **coach** · **audit agent** · **scenario** · **round** ·
+**debrief** · **reveal** · **console**
+
+Not: facilitator, host, admin, user, team, group, marker, grader, error, issue.
+
+## Content
+
+Every company, person, and figure in the scenarios is invented for teaching purposes. The
+memos contain planted errors on purpose. **Do not "correct" the numbers, fix the
+arithmetic, or improve the wording of scenario content.** The errors are the point.
+
+Scenario content is data, not code. Adding, swapping, or editing a scenario must never
+require a code change.
+
+## How to work
+
+**Never reason from absent information.** If you haven't read a file, don't assume what's
+in it — read it or ask. If a spec section is ambiguous or contradicts something you've
+seen, say so before building rather than picking an interpretation.
+
+Before proposing a change to existing code, read the current state of it first. Before
+consuming an endpoint, check its shape against the spec rather than recalling it.
+
+When asked for context, answer only what was asked and change nothing.
+
+Prefer fewer moving parts. The person responsible for this system is its architect, not a
+programmer, and cannot debug it live in front of a room. Every component needs a defined
+degraded mode: what it does when the network drops, when Gemini is slow, when a device
+dies mid-round. If you build something without one, flag it.
