@@ -1,6 +1,6 @@
 # Verification Drill — System Specification and Project Tracker
 
-**Version:** 1.5
+**Version:** 1.7
 **Date:** 1 September 2026
 **Document owner:** Avaya Rijal (architect and business analyst for the software build)
 **Course:** DIGIB558 — Contemporary Issues in Digital Business, University of Waikato
@@ -161,7 +161,7 @@ Status key: **RATIFIED** — group agreed · **ARCHITECT** — decided by the do
 | D7 | Enrolment closes at the start of round 1; the presenter team may admit a late trio | ARCHITECT | A late trio gets the remaining time |
 | D8 | Presenter access gated by a long random key in the console URL | ARCHITECT | |
 | D9 | Timer expiry auto-submits every trio that has not submitted. No extensions | ARCHITECT | Removes the deadlock where one absent trio blocks release |
-| D10 | Flags save continuously as they are edited | ARCHITECT | Required by D9 |
+| D10 | A flag persists the moment it is saved, and may be saved with a claim but no evidence yet | ARCHITECT | Replaces continuous autosave - see §8.5 |
 | D11 | The clock is anchored to a server-issued end time | ARCHITECT | Survives sleep, refresh, reconnection |
 | D12 | The coach budget decrements on the server only | ARCHITECT | Not resettable by refreshing |
 | D13 | A failed coach call does not spend a message. 8-second timeout, fixed fallback line | ARCHITECT | |
@@ -424,7 +424,7 @@ Flag
   id                    uuid
   trioRoundId           uuid
   claim                 string
-  evidence              string               # not constrained in the database — see §8.4
+  evidence              string               # not constrained in the database — see §8.5
   source                'tap' | 'typed'
   createdAt, updatedAt  timestamp
 
@@ -502,16 +502,29 @@ for the current round where `submittedAt IS NULL`, and asking whether that count
 can drift; the rows are the fact. Any code that decides a round is over by comparing a count against
 `expectedTrioCount` is wrong, however plausible it looks.
 
-### 8.4 Evidence is not constrained in the database
+### 8.4 Reading flags and writing flags are gated differently
+
+A trio may **read** its own catch list at any point once its round exists, including after it has
+submitted and after reports are released. The locked screen shows a trio what it sent, and it may
+sit there for several minutes.
+
+A trio may **write** to its catch list only while the session is `live` and its own `submittedAt` is
+null. Create, update and delete are refused after submission; the list is frozen, not hidden.
+
+An earlier instruction froze reads as well. That was wrong — it would have left the locked screen
+with nothing to show.
+
+### 8.5 Evidence is not constrained in the database
 
 §10 rejects an empty `evidence` with a 422 at the API boundary, where a person can read the message.
 The database does not enforce it.
 
-The reason is D10 and D9 together: flags autosave continuously as a trio types, and the timer submits
-whatever exists at the end. A trio part-way through writing evidence at 0:00 must have that flag
-stored, not rejected by a constraint.
+The reason is D10: a trio may save a flag naming a claim before it has found the evidence, and return
+to fill it in. That is the natural way to work an eight-minute round - mark the suspicious sentences
+quickly, then justify each one against the fact sheet - and a database constraint would make it
+impossible.
 
-### 8.5 Tokens are signed, not stored
+### 8.6 Tokens are signed, not stored
 
 There is no token table. A token is an HMAC-SHA256 signature over a small claim set, using the
 session's `signingSecret`:
@@ -523,7 +536,7 @@ Validation is a signature check rather than a lookup, and a trio token cannot be
 presenter token without the secret (G7). The secret is generated at session creation and never
 leaves the Durable Object.
 
-### 8.6 There is no migration path, deliberately
+### 8.7 There is no migration path, deliberately
 
 The schema is applied with `CREATE TABLE IF NOT EXISTS` and there is no `ALTER` story. A session
 lives about thirty minutes and is created fresh for each run, so a schema change is handled by
@@ -569,6 +582,15 @@ session is finished when it is `released` with `round: 2`.
 Timer expiry is a session-level event. At the end time the Durable Object's alarm fires and
 auto-submits every trio that has not submitted **for that round**.
 
+**The alarm delegates; it does not write.** It calls the same submit method a trio calls, with
+`by: 'timer'`, rather than issuing its own update. There is exactly one write path to a trio's
+submitted state. Anything added to that method — event broadcast, audit queueing, validation —
+therefore applies to the timer path automatically. This is load-bearing: before it was made so, a
+rule added to the submit method was silently invisible to the alarm, which is the path most trios
+take at 0:00.
+
+The one rule the timer path skips is the evidence check (§10.4), and it is skipped deliberately.
+
 Starting round 2 creates a fresh `TrioRound` per trio with `scenarioId: 'rimu'` and a new coach
 budget. Round 1's flags, reports and transcripts remain readable to their own trio.
 
@@ -579,7 +601,13 @@ receive a round-2 TrioRound.
 
 ## 10. API contract
 
-All responses JSON. Errors return `{error: {code, message}}`.
+All responses JSON. Errors return `{error: {code, message}}`, with one exception:
+`flags_missing_evidence` additionally carries `flagIds`, naming the flags that blocked the submit,
+so the client can highlight them. The shape is `{error: {code, message, flagIds?}}` and `flagIds`
+appears on no other code.
+
+Two error codes may share a status. `round_not_started` and `already_submitted` are both 409; the
+code, not the status, tells the client which screen to show.
 
 **Authentication.** `Authorization: Bearer <token>`. A trio token is scoped to its own trio and the
 session's answer-free public state. A presenter token is scoped to the four authoritative actions
@@ -589,10 +617,10 @@ and the answer-free presenter payload. Neither can do the other's work (G7).
 
 | Method | Path | Body | Returns | Errors |
 |---|---|---|---|---|
-| POST | `/sessions` | `{round1Seconds?, round2Seconds?}` | `{sessionId, joinCode, presenterKey, presenterToken}` | — |
+| POST | `/sessions` | `{round1Seconds, round2Seconds, round1ScenarioIds, round2ScenarioId, round1CoachBudget, round2CoachBudget}` — **all required** | `{sessionId, joinCode, presenterKey, presenterToken}` · 201 | 422 any missing |
 | GET | `/sessions/:id/presenter` | — | `{phase, round, endsAt, trioNames[], submittedCount, expectedTrioCount, lateJoinOpen}` | 401, 403 |
-| PATCH | `/sessions/:id` | `{round1Seconds?, round2Seconds?}` | session summary | 403, 409 not in lobby |
-| POST | `/sessions/:id/start` | — | `{phase:'live', round:1, endsAt, expectedTrioCount, assignments:[{trioName, scenarioName}]}` | 403, 409 not in lobby, 409 no trios |
+| PATCH | `/sessions/:id` | `{round1Seconds?, round2Seconds?}` | `{sessionId, phase, round, round1Seconds, round2Seconds}` | 403, 422 non-positive, 409 not in lobby |
+| POST | `/sessions/:id/start` | — | `{phase:'live', round:1, startedAt, endsAt, expectedTrioCount, assignments:[{trioId, trioName, scenarioId, scenarioName}]}` | 403, 409 not in lobby, 409 no trios |
 | PATCH | `/sessions/:id/late-join` | `{open: bool}` | `{lateJoinOpen}` | 403, 409 not live |
 | POST | `/sessions/:id/release` | — | `{reportsReleasedAt, round}` | 403, 409 not auditing |
 | POST | `/sessions/:id/next-round` | — | `{phase:'live', round:2, endsAt}` | 403, 409 not released, 409 already round 2 |
@@ -624,10 +652,10 @@ All operate on the trio's **current round**.
 | GET | `/trios/:id/state` | — | `{name, resumeCode, phase, round, endsAt, scenarioName, coachRemaining, submittedAt, flagCount, submittedCount, expectedTrioCount, reportsReleasedAt}` | 401 |
 | GET | `/trios/:id/documents` | — | `{documentA: Block[], documentB: Paragraph[], instructions}` | 401, 409 before live |
 | GET | `/trios/:id/flags` | — | `{flags: Flag[]}` | 401 |
-| POST | `/trios/:id/flags` | `{claim, evidence, source}` | `{flag}` | 422 evidence empty, 409 submitted |
+| POST | `/trios/:id/flags` | `{claim, evidence, source}` | `{flag}` · 201 | 422 claim empty or field missing, 409 submitted, 409 round not started |
 | PATCH | `/trios/:id/flags/:flagId` | `{claim?, evidence?}` | `{flag}` | 422, 409 submitted |
 | DELETE | `/trios/:id/flags/:flagId` | — | `204` | 409 submitted |
-| POST | `/trios/:id/submit` | — | `{submittedAt, submittedBy:'trio'}` | 409 already submitted, 409 not live |
+| POST | `/trios/:id/submit` | — | `{submittedAt, submittedBy:'trio'}` | 409 already submitted, 409 not live, 422 `flags_missing_evidence` — see §10.4 |
 | POST | `/trios/:id/coach` | `{body}` | `{reply, remaining}` | 429 budget spent, 503 unavailable, 409 submitted |
 | GET | `/trios/:id/report?round=1\|2` | — | `AuditReport` | 403 before release, 202 if generating |
 | GET | `/trios/:id/reveal?round=1\|2` | — | `{annotatedMemo, claims[], correctedMemo, closingLine}` | 403 before release |
@@ -635,15 +663,47 @@ All operate on the trio's **current round**.
 `GET /trios/:id/documents` returns no claim data (G1).
 
 Evidence shorter than about 10 characters is **accepted**, not rejected — a trio may submit a weak
-flag and learn from the report why it scored nothing. Only empty evidence is a 422, with the inline
-message *"Every flag needs evidence. That's the whole game."*
+flag and learn from the report why it scored nothing.
+
+**Empty evidence is accepted on write and refused on deliberate submit.** See §10.4; this is the one
+place where an earlier version of this document contradicted itself.
 
 A 503 from the coach does not decrement the budget (D13, G6).
 
 `report` and `reveal` for round 1 remain accessible during round 2 (G9 concerns round 2's answers,
 not round 1's).
 
-### 10.4 Realtime events
+### 10.4 Where the evidence rule lives
+
+An earlier version of this document put a 422 for empty evidence on `POST /trios/:id/flags`. That
+contradicted §8.5 and D10 directly, and §8.4 is the one that is right. The contradiction is resolved
+as follows, and this section is now the only statement of the rule.
+
+**On write — empty evidence is stored.** A trio may save a flag naming a claim before it has found
+the evidence, and fill it in later (D10). The database carries no constraint (§8.5) and the API
+rejects only a *missing field* or an empty `claim`, never empty evidence.
+
+The flag form itself is not autosaved. A flag exists once the trio presses save; text still being
+typed into an open form is not on the server and is not submitted at 0:00. This is deliberate — an
+unsaved fragment would grade as Unevidenced and score nothing, so capturing it would add real
+machinery in exchange for a worse report. The drill screen says so plainly rather than letting it
+surprise anyone.
+
+**On deliberate submit — empty evidence is refused.** `POST /trios/:id/submit` with `by: 'trio'`
+returns 422 `flags_missing_evidence` when any flag's evidence is empty after trimming, with
+`flagIds` naming them, and the message *"Every flag needs evidence. That's the whole game."*
+`submittedAt` is not set. The participant form should also block this before the request is made, so
+the 422 is a backstop rather than the primary experience.
+
+**On timer submit — empty evidence goes through.** D9 captures whatever exists at 0:00 and must
+never be blocked by an incomplete flag. Those flags are submitted as they are and the audit agent
+grades them as Unevidenced (§14.1), which is the correct outcome: the trio flagged something and
+did not support it.
+
+Trimming is done in application code, not SQL. SQLite's `trim()` strips spaces only, so a flag
+holding a newline would otherwise pass as evidenced.
+
+### 10.5 Realtime events
 
 One WebSocket per device, handled by the session Durable Object.
 
@@ -654,6 +714,11 @@ One WebSocket per device, handled by the session Durable Object.
 | `trio_enrolled` | `{trioName, count}` | console lobby updates |
 | `phase_changed` | `{phase, round, endsAt?}` | every device re-runs its route guard |
 | `submission_count_changed` | `{submittedCount, expectedTrioCount}` | locked screen and console counter |
+
+A deliberate submit emits one event. **A timer expiry emits one event in total, after every
+outstanding trio has been submitted** — not one per trio. At 0:00 the alarm may submit nine trios in
+a few milliseconds, and nine events would make the projected counter flicker through every
+intermediate value at the most-watched moment of the seminar.
 | `reports_released` | `{reportsReleasedAt, round}` | locked → report; console → chart |
 | `round_started` | `{round:2, endsAt, scenarioName}` | report/reveal → drill, with the new memo |
 
@@ -1013,7 +1078,7 @@ debug it live in front of a room. Every component has a written degraded mode.
 | Failure | Behaviour | Recovery |
 |---|---|---|
 | The trio's device dies, closes, or clears storage | The resume code restores the trio with its flags, clock and budget (D6) | Re-enter the code on any device |
-| Wifi drops during a round | The clock keeps running against the server's end time. Saved flags survive; edits since the last save do not | Reconnect; the guard re-resolves |
+| Wifi drops during a round | The clock keeps running against the server's end time. Saved flags survive; an unsaved form does not | Reconnect; the guard re-resolves |
 | Gemini slow or unavailable | 503, budget untouched, fixed message (D13, G6) | The trio continues without the coach |
 | Report generation fails | Retry once, then a deterministic fallback marked degraded | The presenter releases regardless |
 | A trio never submits | The timer auto-submits at the end time (D9) | No presenter action needed |
@@ -1034,7 +1099,11 @@ because the room has already invested. The paper fallback must cover both rounds
 | **1. Specification check** | Group confirms the run sheet (B11) and the scoring rule (B1). Not a gate on Phase 2 — round lengths and budgets are session parameters with no defaults baked in | — | ☐ Open, not blocking |
 | **2a. Schema and object skeleton** | Worker, `SessionObject` with SQLite storage, six tables, types | — | ✅ Done — `f576d4b` |
 | **2b. Session lifecycle** | Phase transitions, scenario dealing, alarm auto-submit, signed tokens, 58 tests | 2a | ✅ Done — `f576d4b`, `c156013` |
-| **2c. HTTP routes** | Wire §10 endpoints to the 2b methods, token auth, error mapping | 2b | ☐ Next |
+| **2c. HTTP routes** | §10 endpoints wired, token auth, error mapping | 2b | ✅ Done — `ac3545e` |
+| **2d. Flag CRUD** | Four flag endpoints, per-trio scoping, evidence-optional validation, read/write gate split, one write path for submit | 2c | ✅ Done — `3c3306a`, `8e363c9`, `94f30a9` |
+| **3. Content** | Four scenarios as modules, validator, documents endpoint | 2d | ✅ Done — `b92128e` |
+| **6a. Participant shell** | Vite, two bundles, phase guard, join/waiting/locked, temporary polling | 3 | ✅ Done |
+| **6b. Drill screen** | Documents, tap-to-flag, catch list, coach panel, countdown, submit | 6a | ☐ Next |
 | **3. Content loading** | Four scenarios normalised, error types tagged, seeded | Phase 2, B1, B2 | ☐ Not started |
 | **4. API** | All endpoints in §10, mutation guards, token separation | Phase 2 | ☐ Not started |
 | **5. Realtime** | WebSockets in the Durable Object; session and trio channels | Phase 4 | ☐ Not started |
@@ -1090,7 +1159,9 @@ wrong and must be taken from this document instead:
 |---|---|---|
 | 1.0 | 1 Sep 2026 | Initial. Supersedes the three earlier backend documents (§1.5) |
 | 1.1 | 1 Sep 2026 | Rewritten to be self-contained: project context, glossary, verification record. No specification changes |
-| 1.5 | 2 Sep 2026 | **Reconciled with the built code.** Added `signingSecret`, `round1CoachBudget`, `round2CoachBudget` and `createdAt` to Session; `createdAt` to Trio. Removed the unreachable `complete` phase (§9). Added §8.3 (`expectedTrioCount` is display-only, never the gate), §8.4 (evidence unconstrained in the database), §8.5 (tokens signed, not stored — D26), §8.6 (no migrations — D27). §11 gains a deterministic tie-break and round-2 late-join behaviour. Trio names and resume codes are case-insensitive. Build tracker updated: Phases 0, 2a and 2b complete |
+| 1.7 | 2 Sep 2026 | **Flag persistence simplified.** D10 changes from continuous autosave to save-on-press: a flag exists once saved, and may be saved with a claim and no evidence yet. Text in an open form is not captured at 0:00 - an unsaved fragment grades as Unevidenced and scores nothing, so capturing it bought a worse report for real complexity. Nothing already built on the server changes: empty evidence is still stored, still editable, still refused on deliberate submit (§10.4). Design system added with self-hosted fonts. Tracker: Phases 3 and 6a complete |
+| 1.6 | 2 Sep 2026 | **API contract corrections after Phases 2c and 2d.** Added §10.4, the single statement of where the evidence rule lives — v1.5 said empty evidence was a 422 on flag *create*, which contradicted §8.5 and D10; the rule now sits on deliberate submit only, with the timer path exempt. Added §8.3a: reads are allowed after submit, writes are not. Added a note in §9 that the alarm delegates to the submit method rather than writing directly, and why that is load-bearing. Error contract widened to `{code, message, flagIds?}`. `POST /sessions` now shows all six parameters as required. `PATCH /sessions/:id` response shape defined. `start` returns `trioId` and `scenarioId` in assignments. Timer submits coalesce into one `submission_count_changed`. Build tracker: 2c and 2d complete |
+| 1.5 | 2 Sep 2026 | **Reconciled with the built code.** Added `signingSecret`, `round1CoachBudget`, `round2CoachBudget` and `createdAt` to Session; `createdAt` to Trio. Removed the unreachable `complete` phase (§9). Added §8.3 (`expectedTrioCount` is display-only, never the gate), §8.5 (evidence unconstrained in the database), §8.6 (tokens signed, not stored — D26), §8.7 (no migrations — D27). §11 gains a deterministic tie-break and round-2 late-join behaviour. Trio names and resume codes are case-insensitive. Build tracker updated: Phases 0, 2a and 2b complete |
 | 1.4 | 1 Sep 2026 | **Hosting and visibility.** The public website moves from GitHub Pages to Cloudflare Pages, as two separate deployments (§6.2). This removes the free-plan requirement that the source repository be public, so D24 changes from "withhold answer keys from a public repo" to "the repository is private until after delivery" (§6.4). Added B14 (set private, confirm Cloudflare Pages works from a private repo) and broadened B7 to ask whether the marker will look at the repository. No change to the activity, the data model, or the API |
 | 1.3 | 1 Sep 2026 | **Stale sweep.** D17 promoted to RATIFIED (the group had already agreed it). §4 split into build-blocking / seminar / website, with B3 and B6 retired and B11 moved to the top. Round-1 scenario set made session data rather than hardcoded (§8, §11). Trap fix in §16.2 corrected — three round-number baits would have become a pattern. Prototype drift documented (§19): no round transition, no scenario picker, placeholder company names. Timings and coach budgets marked provisional pending B11. Added B12 (publish answers?) and B13 (website still describes one round). Phase 1 lightened |
 | 1.2 | 1 Sep 2026 | **Two-round structure.** All four scenarios now used in class; take-home packs removed. Round 1 deals one of three memos at random; round 2 gives everyone Rimu. Added the shared error-type vocabulary (§15), the comparison chart (§14.3), the 30-minute run sheet (§2.3), `TrioRound` in the data model, `next-round` and `comparison` endpoints, guardrail G9. Coach budget reduced to 4 and 3. Pending decisions downgraded to assumptions |

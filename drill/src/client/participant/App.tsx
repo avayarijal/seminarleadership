@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Api, type TrioState } from './lib/api';
+import { SessionStore, type StoredSession } from './lib/store';
+import { isBuilt, resolveParticipantRoute, revealIsAllowed, type ParticipantRoute } from './lib/guard';
+import { startPolling, type Poller } from './lib/polling';
+import { joinCodeFromUrl } from './lib/entry';
+import { Header } from './screens/Chrome';
+import { Join, type JoinResult } from './screens/Join';
+import { Waiting } from './screens/Waiting';
+import { Locked } from './screens/Locked';
+import { Placeholder } from './screens/Placeholder';
+
+/**
+ * The participant app.
+ *
+ * The server decides which screen this device is on (§12). The URL is written to match
+ * so a refresh lands somewhere sensible and the address bar is not a lie, but it is
+ * never read as authority: on load the guard runs against server state and replaces
+ * whatever the URL said.
+ */
+export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) => {
+  const client = useMemo(() => api ?? new Api(), [api]);
+  const sessions = useMemo(() => store ?? new SessionStore(), [store]);
+
+  const [session, setSession] = useState<StoredSession | null>(() => sessions.read());
+  const [state, setState] = useState<TrioState | null>(null);
+  const [resumeCodeHint, setResumeCodeHint] = useState<string | null>(null);
+  const [revealOpen, setRevealOpen] = useState(false);
+  const pollerRef = useRef<Poller | null>(null);
+
+  // The token is attached to every authenticated call for as long as this session lasts.
+  useEffect(() => {
+    client.setToken(session?.trioToken ?? null);
+  }, [client, session]);
+
+  useEffect(() => {
+    pollerRef.current?.stop();
+    pollerRef.current = null;
+    if (!session) {
+      setState(null);
+      return;
+    }
+
+    const poller = startPolling(client, session.trioId, { onState: setState });
+    pollerRef.current = poller;
+    return () => poller.stop();
+  }, [client, session]);
+
+  const route: ParticipantRoute = resolveParticipantRoute({
+    trio: session ? { trioId: session.trioId } : null,
+    state,
+  });
+
+  // /reveal is the one move the trio makes for itself, and it only stands while the
+  // guard still says /report — a new round pulls the device back to /drill underneath it.
+  const allowReveal = revealIsAllowed({ trio: session ? { trioId: session.trioId } : null, state });
+  const effective: ParticipantRoute = revealOpen && allowReveal ? '/reveal' : route;
+  useEffect(() => {
+    if (!allowReveal && revealOpen) setRevealOpen(false);
+  }, [allowReveal, revealOpen]);
+
+  // Keep the address bar honest without letting it steer.
+  useEffect(() => {
+    if (globalThis.location?.pathname !== effective) {
+      globalThis.history?.replaceState(null, '', effective + globalThis.location.search);
+    }
+  }, [effective]);
+
+  const onJoined = useCallback(
+    (result: JoinResult) => {
+      const stored: StoredSession = {
+        sessionId: result.sessionId,
+        trioId: result.trioId,
+        trioToken: result.trioToken,
+        joinCode: result.joinCode,
+      };
+      sessions.write(stored);
+      setResumeCodeHint(result.resumeCode);
+      setSession(stored);
+    },
+    [sessions],
+  );
+
+  const trioName = state?.name ?? null;
+  const resumeCode = state?.resumeCode ?? resumeCodeHint;
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Header trioName={trioName} resumeCode={resumeCode} />
+      {effective === '/join' && (
+        <Join
+          api={client}
+          initialJoinCode={joinCodeFromUrl(globalThis.location?.search ?? '')}
+          onJoined={onJoined}
+        />
+      )}
+      {effective === '/waiting' && <Waiting trioName={trioName ?? ''} />}
+      {effective === '/locked' && state && (
+        <Locked
+          trioName={trioName ?? ''}
+          flagCount={state.flagCount}
+          submittedCount={state.submittedCount}
+          expectedTrioCount={state.expectedTrioCount}
+        />
+      )}
+      {!isBuilt(effective) && <Placeholder route={effective} />}
+    </div>
+  );
+};

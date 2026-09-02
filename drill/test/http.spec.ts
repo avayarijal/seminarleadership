@@ -278,10 +278,21 @@ describe('unimplemented routes', () => {
 });
 
 describe('unknown routes', () => {
-  it('404s rather than crashing', async () => {
-    for (const path of ['/', '/nope', '/sessions/xyz/nope', '/trios']) {
+  it('404s an unknown API path rather than crashing', async () => {
+    // Under /sessions or /trios a wrong URL is a real 404, not a client route.
+    for (const path of ['/sessions/xyz/nope', '/trios']) {
       const response = await api(path);
       expect(response.status, path).toBe(404);
+    }
+  });
+
+  it('hands any other path to the client bundle', async () => {
+    // Since Phase 6a these are participant routes (/waiting, /locked, …), answered with
+    // the bundle shell so the phase guard can decide what to render.
+    for (const path of ['/', '/nope', '/waiting']) {
+      const response = await api(path);
+      expect([200, 503], path).toContain(response.status);
+      expect(response.status, path).not.toBe(404);
     }
   });
 });

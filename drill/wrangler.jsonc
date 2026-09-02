@@ -24,6 +24,15 @@
     }
   ],
 
+  // The two client bundles, built by Vite into ./public. Static files are served
+  // straight from the edge; anything that is not a file reaches the Worker, which
+  // routes the API and otherwise hands back the right single-page shell.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+
   "observability": {
     "enabled": true
   }

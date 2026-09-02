@@ -424,6 +424,29 @@ const trioRoutes = async (request: Request, env: Env, trioId: string, rest: stri
   return notFoundResponse();
 };
 
+/**
+ * Serves a client bundle.
+ *
+ * Static files are already served ahead of the Worker by the assets binding, so anything
+ * reaching here is a client-side route — /waiting, /locked — that must be answered with
+ * the bundle's shell so the app can boot and let the phase guard decide.
+ *
+ * The two bundles are kept apart here as well as at build time (G8): a /console path can
+ * only ever receive the console shell, and everything else the participant shell.
+ */
+const serveClient = async (request: Request, env: Env, isConsole: boolean): Promise<Response> => {
+  const direct = await env.ASSETS.fetch(request);
+  if (direct.status !== 404) return direct;
+
+  const shell = new URL(isConsole ? '/console/index.html' : '/participant/index.html', request.url);
+  const response = await env.ASSETS.fetch(new Request(shell, { method: 'GET' }));
+  // A missing shell means the client has not been built; say so rather than 404ing blankly.
+  if (response.status === 404) {
+    return errorResponse('client_not_built', 'The client bundle is not built. Run npm run build:client.', 503);
+  }
+  return new Response(response.body, { status: 200, headers: response.headers });
+};
+
 const route = async (request: Request, env: Env): Promise<Response> => {
   const url = new URL(request.url);
   const segments = url.pathname.split('/').filter((segment) => segment !== '');
@@ -445,7 +468,11 @@ const route = async (request: Request, env: Env): Promise<Response> => {
     return trioRoutes(request, env, segments[1] as string, segments.slice(2));
   }
 
-  return notFoundResponse();
+  // Not an API path. An unknown /sessions or /trios URL is a genuine 404; everything
+  // else is a client route and gets the bundle shell.
+  if (segments[0] === 'sessions' || segments[0] === 'trios') return notFoundResponse();
+
+  return serveClient(request, env, segments[0] === 'console');
 };
 
 export default {

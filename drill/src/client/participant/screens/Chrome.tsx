@@ -1,0 +1,84 @@
+import type { ReactNode } from 'react';
+
+/**
+ * The sticky header every participant screen sits under, carried over from the
+ * prototype: title, role tag, then the trio's identity pushed to the right.
+ *
+ * The resume code lives here (D6). One device per trio is a single point of failure, so
+ * the code that recovers the trio has to be readable at a glance, on whatever screen
+ * they happen to be on when the phone dies — but it is not an instruction, so it sits
+ * quietly beside the trio name rather than announcing itself.
+ */
+export const Header = ({ trioName, resumeCode }: { trioName: string | null; resumeCode: string | null }) => (
+  <header
+    style={{
+      position: 'sticky',
+      top: 0,
+      zIndex: 30,
+      background: 'var(--color-accent-100)',
+      borderBottom: '1px solid var(--color-accent-200)',
+    }}
+  >
+    <div
+      style={{
+        maxWidth: '560px',
+        margin: '0 auto',
+        padding: '10px var(--space-4)',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 'var(--space-2)',
+        flexWrap: 'wrap',
+      }}
+    >
+      <span style={{ fontFamily: 'var(--font-heading)', fontSize: '16px' }}>Verification Drill</span>
+      <span className="tag tag-accent">Participant</span>
+      <span style={{ flex: 1 }} />
+      {trioName && <span style={{ fontSize: '13px', opacity: 0.75 }}>Trio {trioName}</span>}
+      {resumeCode && (
+        <span
+          title="Your resume code. Enter it on another device if this one fails."
+          style={{
+            fontSize: '12px',
+            opacity: 0.7,
+            fontFamily: 'var(--font-heading)',
+            letterSpacing: '0.08em',
+            border: '1px solid var(--color-accent-200)',
+            borderRadius: '999px',
+            padding: '2px 10px',
+          }}
+        >
+          {resumeCode}
+        </span>
+      )}
+    </div>
+  </header>
+);
+
+/** The 560px phone-first column every screen is laid out in. */
+export const Column = ({ children, centred = false }: { children: ReactNode; centred?: boolean }) => (
+  <div
+    style={{
+      maxWidth: '560px',
+      width: '100%',
+      margin: '0 auto',
+      padding: centred ? 'var(--space-6)' : 'var(--space-6) var(--space-4)',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 'var(--space-4)',
+      ...(centred
+        ? { flex: 1, alignItems: 'center', justifyContent: 'center', textAlign: 'center' as const }
+        : {}),
+    }}
+  >
+    {children}
+  </div>
+);
+
+export const ErrorNote = ({ children }: { children: ReactNode }) => (
+  <p
+    role="alert"
+    style={{ margin: 0, color: 'var(--color-accent-700)', fontSize: '13px', fontWeight: 600 }}
+  >
+    {children}
+  </p>
+);
