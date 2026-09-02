@@ -19,10 +19,11 @@ export const CHROME = {
 
 export const AUTH = {
   connecting: 'Connecting to the session…',
-  urlIncomplete:
-    'This console URL is incomplete. It should look like /console?s=<sessionId>&k=<presenterKey> — the link saved when the session was created.',
+  // Read in front of a room, by someone who cannot reconstruct a URL from a description
+  // of its parts. Tell them what to do, not how it is built.
+  urlIncomplete: 'This console link is incomplete. Open the full link saved when the session was created.',
   wrongKey:
-    'That presenter key is not right for this session. Check the link saved when the session was created — the key is shown once and cannot be recovered.',
+    'This key does not match this session. Open the link saved when the session was created — the key is shown once and cannot be recovered.',
   unreachable: 'Could not reach the server.',
 } as const;
 
@@ -44,7 +45,10 @@ export const LOBBY = {
 } as const;
 
 export const LIVE = {
-  projectionSafe: 'Projection-safe — no answers on this screen',
+  // 'Projection-safe — no answers on this screen' used to sit here. It was a note to the
+  // builders that ended up projected: G2 is enforced by the payload's shape and by a
+  // test, not by a label, and to the room it read as an unexplained reassurance about a
+  // risk nobody had raised.
   round: (round: number): string => `Round ${round}`,
   submittedOf: (expected: number): string => `of ${expected} submitted`,
   reportsHeld: 'Reports are held until every trio is in, then released from this console.',
@@ -57,15 +61,28 @@ export const LIVE = {
   released: (round: number): string => `Round ${round} reports released.`,
   betweenRounds: 'Every trio is reading its own report. Start round 2 when the debrief is done.',
   startRound2: 'Start round 2',
-  sessionOver: 'That is the session. Both rounds are released and every trio has its reports.',
+  // The last thing projected. It hands the moment to the presenter rather than announcing
+  // a completion — and a grander line would sit badly in a seminar arguing against
+  // confident-sounding conclusions.
+  sessionOver: 'Both rounds are released. Every trio has its reports — the room is yours.',
 } as const;
 
 export const CHART = {
   heading: 'What the room caught',
   subheading: 'One bar per planted error · anonymised',
-  phaseTag: 'Phase 9 (audit agent)',
+  /**
+   * Why there is nothing here, kept for whoever picks this up rather than for the wall:
+   *
+   * The chart is not built yet. Its bars are counts of which planted errors the room
+   * caught, and those come from the audit reports, which Phase 9 produces. Nothing is
+   * shown rather than something invented — this screen is projected, and a placeholder
+   * would be read as the result.
+   *
+   * The 'Phase 9 (audit agent)' tag that used to accompany it has come off the projected
+   * view for the same reason: a build phase means nothing to the room.
+   */
   unavailable:
-    'The chart is not built yet. Its bars are counts of which planted errors the room caught, and those come from the audit reports, which Phase 9 produces. Nothing is shown here rather than something invented — this screen is projected, and a placeholder would be read as the result.',
+    "The room's results are not available on screen. Run the debrief from the reports each trio is holding.",
   open: 'What the room caught',
   back: 'Back to the round',
 } as const;

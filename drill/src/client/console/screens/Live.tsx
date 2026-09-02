@@ -41,8 +41,6 @@ export const Live = ({
 
   return (
     <Column centred>
-      <span className="tag tag-neutral">{LIVE.projectionSafe}</span>
-
       {!everyoneIn && (
         <>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-2)' }}>

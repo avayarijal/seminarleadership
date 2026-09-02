@@ -20,7 +20,6 @@ export const Chart = () => (
       className="card"
       style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', alignItems: 'flex-start' }}
     >
-      <span className="tag tag-neutral">{CHART.phaseTag}</span>
       <p style={{ margin: 0, maxWidth: '52ch' }}>{CHART.unavailable}</p>
     </div>
   </Column>

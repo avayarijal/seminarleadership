@@ -82,7 +82,7 @@ describe('console authentication (§10.1)', () => {
 
     render(<App api={api} search={SEARCH} />);
     expect(await screen.findByText('Console unavailable')).toBeTruthy();
-    expect(screen.getByText(/presenter key is not right/)).toBeTruthy();
+    expect(screen.getByText(/This key does not match this session/)).toBeTruthy();
     expect(screen.queryByText('Lobby')).toBeNull();
   });
 
@@ -91,7 +91,7 @@ describe('console authentication (§10.1)', () => {
     render(<App api={api} search="?s=abc123" />);
 
     expect(await screen.findByText('Console unavailable')).toBeTruthy();
-    expect(screen.getByText(/console URL is incomplete/)).toBeTruthy();
+    expect(screen.getByText(/This console link is incomplete/)).toBeTruthy();
   });
 });
 
@@ -124,6 +124,14 @@ describe('/console/lobby', () => {
 });
 
 describe('/console/live', () => {
+  it('carries no builder-facing labels on the projected screen', async () => {
+    mounted(presenter({ phase: 'live', submittedCount: 1, expectedTrioCount: 3, endsAt: Date.now() + 300_000 }));
+
+    await screen.findByText(/of 3 submitted/);
+    expect(screen.queryByText(/Projection-safe/)).toBeNull();
+    expect(screen.queryByText(/Phase \d/)).toBeNull();
+  });
+
   it('shows the count and holds Release back until everyone is in', async () => {
     mounted(presenter({ phase: 'live', submittedCount: 2, expectedTrioCount: 3, endsAt: Date.now() + 300_000, startedAt: Date.now() }));
 
@@ -151,17 +159,19 @@ describe('/console/live', () => {
 
     await screen.findByText('Round 2 reports released.');
     expect(screen.queryByRole('button', { name: 'Start round 2' })).toBeNull();
-    expect(screen.getByText(/That is the session/)).toBeTruthy();
+    expect(screen.getByText(/the room is yours/)).toBeTruthy();
   });
 });
 
 describe('/console/chart', () => {
-  it('names the phase that builds it and shows no bars or numbers', async () => {
+  it('says what to do instead, with no bars, numbers or build phases', async () => {
     mounted(presenter({ phase: 'released', round: 1, submittedCount: 3, expectedTrioCount: 3 }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
-    expect(await screen.findByText('Phase 9 (audit agent)')).toBeTruthy();
-    expect(screen.getByText(/would be read as the result/)).toBeTruthy();
+    expect(await screen.findByText(/results are not available on screen/)).toBeTruthy();
+    expect(screen.getByText(/Run the debrief from the reports/)).toBeTruthy();
+    // Nothing about build phases on a projected screen, and no invented bars.
+    expect(screen.queryByText(/Phase 9/)).toBeNull();
   });
 });
 
