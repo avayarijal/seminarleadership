@@ -1,21 +1,22 @@
 /**
  * TEMPORARY. Phase 5 replaces this whole module with a WebSocket.
  *
- * §10.4 specifies a socket per device, carrying phase_changed, submission_count_changed
- * and reports_released. Phase 5 has not happened yet, so the device asks instead: GET
- * /trios/:id/state every two seconds, re-running the phase guard on each result.
+ * §10.5 specifies a socket per device, carrying phase_changed, submission_count_changed
+ * and reports_released. Phase 5 has not happened yet, so both clients ask instead: fetch
+ * every two seconds and hand the result to a callback.
  *
- * This is deliberately the only place that polls, and the only place that knows how
- * often. When the socket lands, delete this file and call the same onState callback from
- * the socket's message handler — nothing else in the app needs to change.
+ * This is deliberately the only place either bundle polls, and the only place that knows
+ * how often. When the socket lands, delete this file and call the same onState callback
+ * from the socket's message handler — nothing else changes.
+ *
+ * It takes a fetch function rather than a client, so the participant can poll its trio
+ * state and the console its presenter payload without either knowing about the other.
  */
-import type { Api, TrioState } from './api';
-
 export const POLL_INTERVAL_MS = 2000;
 
-export interface PollOptions {
+export interface PollOptions<T> {
   intervalMs?: number;
-  onState: (state: TrioState) => void;
+  onState: (state: T) => void;
   onError?: (error: unknown) => void;
 }
 
@@ -25,7 +26,7 @@ export interface Poller {
   refresh(): Promise<void>;
 }
 
-export const startPolling = (api: Api, trioId: string, options: PollOptions): Poller => {
+export const startPolling = <T>(fetchOnce: () => Promise<T>, options: PollOptions<T>): Poller => {
   const intervalMs = options.intervalMs ?? POLL_INTERVAL_MS;
   let stopped = false;
   let inFlight = false;
@@ -35,7 +36,7 @@ export const startPolling = (api: Api, trioId: string, options: PollOptions): Po
     if (stopped || inFlight) return;
     inFlight = true;
     try {
-      const state = await api.trioState(trioId);
+      const state = await fetchOnce();
       if (!stopped) options.onState(state);
     } catch (caught) {
       // A dropped poll is not an error worth interrupting the round for: the next tick

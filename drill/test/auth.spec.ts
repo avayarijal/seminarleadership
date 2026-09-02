@@ -105,6 +105,57 @@ describe('G7 — token separation across the HTTP boundary', () => {
   });
 });
 
+describe('the presenter-key exchange (§10.1)', () => {
+  it('turns the key from the console URL into a working presenter token', async () => {
+    const created = await (
+      await call('POST', '/sessions', CREATE_BODY)
+    ).json<{ sessionId: string; presenterKey: string }>();
+
+    const exchanged = await call('POST', `/sessions/${created.sessionId}/presenter-token`, {
+      presenterKey: created.presenterKey,
+    });
+    expect(exchanged.status).toBe(200);
+    const { presenterToken } = await exchanged.json<{ presenterToken: string }>();
+
+    const state = await call('GET', `/sessions/${created.sessionId}/presenter`, undefined, presenterToken);
+    expect(state.status).toBe(200);
+    expect((await state.json<{ joinCode: string }>()).joinCode).toHaveLength(5);
+  });
+
+  it('refuses a wrong key with 403 and issues nothing', async () => {
+    const created = await (
+      await call('POST', '/sessions', CREATE_BODY)
+    ).json<{ sessionId: string; presenterKey: string }>();
+
+    const response = await call('POST', `/sessions/${created.sessionId}/presenter-token`, {
+      presenterKey: 'x'.repeat(32),
+    });
+    expect(response.status).toBe(403);
+    const body = await response.json<{ error: { code: string }; presenterToken?: string }>();
+    expect(body.error.code).toBe('forbidden');
+    expect(body.presenterToken).toBeUndefined();
+  });
+
+  it('refuses a key of the wrong length without leaking that fact', async () => {
+    const created = await (
+      await call('POST', '/sessions', CREATE_BODY)
+    ).json<{ sessionId: string; presenterKey: string }>();
+
+    for (const presenterKey of ['', 'short', created.presenterKey + 'x']) {
+      const response = await call('POST', `/sessions/${created.sessionId}/presenter-token`, { presenterKey });
+      expect(response.status, presenterKey).toBe(403);
+    }
+  });
+
+  it('does not accept a trio token in place of the key', async () => {
+    const fixture = await seed();
+    const response = await call('POST', `/sessions/${fixture.sessionId}/presenter-token`, {
+      presenterKey: fixture.trioA.trioToken,
+    });
+    expect(response.status).toBe(403);
+  });
+});
+
 describe('trio scoping', () => {
   it("will not let trio A read trio B's state", async () => {
     const fixture = await seed();
@@ -223,7 +274,7 @@ describe('G2 — the projected payload over HTTP', () => {
       expect(text, key).not.toContain(key);
     }
     expect(Object.keys(JSON.parse(text)).sort()).toEqual(
-      ['endsAt', 'expectedTrioCount', 'lateJoinOpen', 'phase', 'round', 'submittedCount', 'trioNames'].sort(),
+      ['endsAt', 'expectedTrioCount', 'joinCode', 'lateJoinOpen', 'phase', 'round', 'startedAt', 'submittedCount', 'trioNames'].sort(),
     );
   });
 

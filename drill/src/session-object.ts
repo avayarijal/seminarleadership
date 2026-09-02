@@ -156,8 +156,16 @@ export interface PublicState {
  * text, a score, a claim id or a ground truth.
  */
 export interface PresenterState {
+  /**
+   * Shown to the room so a phone that cannot scan the QR can still join. Not answer
+   * data: G2 forbids flag text, scores, claim ids and ground truths, and a join code is
+   * the opposite of those — it is what a participant needs in order to take part.
+   */
+  joinCode: string;
   phase: Phase;
   round: Round;
+  /** Both ends of the round, so the console can render the urgent final fifth (G5). */
+  startedAt: number | null;
   endsAt: number | null;
   trioNames: string[];
   submittedCount: number;
@@ -180,6 +188,14 @@ const shuffle = <T>(items: readonly T[]): T[] => {
 };
 
 const normaliseName = (name: string): string => name.trim().replace(/\s+/g, ' ');
+
+/** Compares without leaking where two strings first differ. */
+const timingSafeEqual = (a: string, b: string): boolean => {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return difference === 0;
+};
 
 /**
  * One Durable Object per session (§6). Session lifecycle and phase transitions (§9)
@@ -676,14 +692,26 @@ export class SessionObject extends DurableObject<Env> {
       .toArray()
       .map((row) => String(row['name']));
 
+    const joinCode: string = session.joinCode;
     const phase: Phase = session.phase;
     const round: Round = session.round;
+    const startedAt: number | null = session.startedAt;
     const endsAt: number | null = session.endsAt;
     const submittedCount: number = this.submittedCount(session.round);
     const expectedTrioCount: number = session.expectedTrioCount;
     const lateJoinOpen: boolean = session.lateJoinOpen === 1;
 
-    return ok({ phase, round, endsAt, trioNames, submittedCount, expectedTrioCount, lateJoinOpen });
+    return ok({
+      joinCode,
+      phase,
+      round,
+      startedAt,
+      endsAt,
+      trioNames,
+      submittedCount,
+      expectedTrioCount,
+      lateJoinOpen,
+    });
   }
 
   /* -- flags (§10.3, §8.4) -------------------------------------------------- */
@@ -945,6 +973,27 @@ export class SessionObject extends DurableObject<Env> {
     if (claims.role !== 'presenter') return forbidden();
     if (claims.sessionId !== session.id) return forbidden();
     return ok({ sessionId: session.id });
+  }
+
+  /**
+   * The console URL carries the presenter key, not a token (§10.1), so there has to be
+   * a way to turn one into the other — every presenter route takes a bearer token.
+   *
+   * The key is the credential here, so it is compared in constant time: a timing oracle
+   * on a 32-character key is a real, if unglamorous, way in.
+   */
+  async exchangePresenterKey(input: { presenterKey: string }): Promise<Result<{ presenterToken: string }>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+    const session = found.value;
+
+    if (!timingSafeEqual(input.presenterKey, session.presenterKey)) return forbidden();
+
+    const presenterToken = await mintToken(session.signingSecret, {
+      role: 'presenter',
+      sessionId: session.id,
+    });
+    return ok({ presenterToken });
   }
 
   async verifyTrio(token: string): Promise<Result<{ sessionId: string; trioId: string }>> {

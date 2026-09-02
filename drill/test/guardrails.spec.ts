@@ -17,14 +17,14 @@ const FORBIDDEN_KEYS = [
 ];
 
 describe('G2 — the presenter payload is safe to project', () => {
-  it('carries exactly the seven agreed fields and nothing else', async () => {
+  it('carries exactly the nine agreed fields and nothing else', async () => {
     await withObject(freshObject(), async (instance) => {
       await seedLobby(instance, 3);
       expectOk(await instance.startRound1());
       const presenter = expectOk(await instance.getPresenterState());
 
       expect(Object.keys(presenter).sort()).toEqual(
-        ['endsAt', 'expectedTrioCount', 'lateJoinOpen', 'phase', 'round', 'submittedCount', 'trioNames'].sort(),
+        ['endsAt', 'expectedTrioCount', 'joinCode', 'lateJoinOpen', 'phase', 'round', 'startedAt', 'submittedCount', 'trioNames'].sort(),
       );
       expect(presenter.trioNames).toEqual(['Trio 1', 'Trio 2', 'Trio 3']);
     });

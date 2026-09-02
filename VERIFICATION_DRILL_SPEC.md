@@ -618,7 +618,8 @@ and the answer-free presenter payload. Neither can do the other's work (G7).
 | Method | Path | Body | Returns | Errors |
 |---|---|---|---|---|
 | POST | `/sessions` | `{round1Seconds, round2Seconds, round1ScenarioIds, round2ScenarioId, round1CoachBudget, round2CoachBudget}` — **all required** | `{sessionId, joinCode, presenterKey, presenterToken}` · 201 | 422 any missing |
-| GET | `/sessions/:id/presenter` | — | `{phase, round, endsAt, trioNames[], submittedCount, expectedTrioCount, lateJoinOpen}` | 401, 403 |
+| POST | `/sessions/:id/presenter-token` | `{presenterKey}` | `{presenterToken}` | 403 wrong key, 404 no session |
+| GET | `/sessions/:id/presenter` | — | `{joinCode, phase, round, startedAt, endsAt, trioNames[], submittedCount, expectedTrioCount, lateJoinOpen}` | 401, 403 |
 | PATCH | `/sessions/:id` | `{round1Seconds?, round2Seconds?}` | `{sessionId, phase, round, round1Seconds, round2Seconds}` | 403, 422 non-positive, 409 not in lobby |
 | POST | `/sessions/:id/start` | — | `{phase:'live', round:1, startedAt, endsAt, expectedTrioCount, assignments:[{trioId, trioName, scenarioId, scenarioName}]}` | 403, 409 not in lobby, 409 no trios |
 | PATCH | `/sessions/:id/late-join` | `{open: bool}` | `{lateJoinOpen}` | 403, 409 not live |
@@ -629,6 +630,18 @@ and the answer-free presenter payload. Neither can do the other's work (G7).
 
 `POST /sessions` returns the presenter key **once**; it cannot be retrieved later. The console URL is
 `/console?s=<sessionId>&k=<presenterKey>`. Save it somewhere reachable offline before the seminar.
+
+**Why there is a `presenter-token` endpoint.** The console URL carries the *key*, but every presenter
+route authenticates with a bearer *token* (§8.6). Earlier versions of this document named no way to
+get from one to the other, which left the console unable to authenticate at all. The exchange is
+unauthenticated because the key is itself the credential, and it is compared in constant time.
+
+**`joinCode` on the presenter payload.** The join code has to be legible from the back of the room:
+it is the only route in for a phone whose camera will not read the projected QR. This does not weaken
+G2, which forbids flag text, scores, claim identifiers and ground truths — a join code is the
+opposite of answer data, being precisely what a participant needs in order to take part. `startedAt`
+accompanies `endsAt` for the same reason it does on the trio payload (§10.3): the urgent final fifth
+of the round is not derivable from an end time alone.
 
 `assignments` on start is returned so the presenter team can read out or display which trio has which
 memo if a device fails.

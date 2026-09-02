@@ -1,0 +1,67 @@
+/**
+ * The console's view of the §10.1 API.
+ *
+ * It carries the presenter endpoints and nothing else. There is no method here that
+ * could reach a trio endpoint — not because the server would allow it (G7 refuses a
+ * presenter token on every trio route) but because a projected screen should not contain
+ * the code that would ask.
+ */
+import { HttpClient } from '../../shared/http';
+
+export { ApiError, NetworkError, type HttpOptions as ApiOptions } from '../../shared/http';
+
+/** §10.1. The nine fields G2 permits — no flag text, no score, no claim id, no truth. */
+export interface PresenterState {
+  joinCode: string;
+  phase: 'lobby' | 'live' | 'auditing' | 'released';
+  round: 1 | 2;
+  startedAt: number | null;
+  endsAt: number | null;
+  trioNames: string[];
+  submittedCount: number;
+  expectedTrioCount: number;
+  lateJoinOpen: boolean;
+}
+
+export interface SessionSummary {
+  sessionId: string;
+  phase: string;
+  round: number;
+  round1Seconds: number;
+  round2Seconds: number;
+}
+
+export interface RoundStarted {
+  phase: 'live';
+  round: number;
+  endsAt: number;
+  expectedTrioCount: number;
+  assignments: Array<{ trioName: string; scenarioId: string; scenarioName: string | null }>;
+}
+
+export class ConsoleApi extends HttpClient {
+  /** Turns the key in the console URL into a bearer token (§10.1). */
+  presenterToken(sessionId: string, presenterKey: string): Promise<{ presenterToken: string }> {
+    return this.request('POST', `/sessions/${sessionId}/presenter-token`, { presenterKey }, false);
+  }
+
+  presenterState(sessionId: string): Promise<PresenterState> {
+    return this.request('GET', `/sessions/${sessionId}/presenter`);
+  }
+
+  updateDurations(sessionId: string, input: { round1Seconds?: number; round2Seconds?: number }): Promise<SessionSummary> {
+    return this.request('PATCH', `/sessions/${sessionId}`, input);
+  }
+
+  start(sessionId: string): Promise<RoundStarted> {
+    return this.request('POST', `/sessions/${sessionId}/start`);
+  }
+
+  release(sessionId: string): Promise<{ reportsReleasedAt: number; round: number }> {
+    return this.request('POST', `/sessions/${sessionId}/release`);
+  }
+
+  nextRound(sessionId: string): Promise<{ phase: string; round: number; endsAt: number }> {
+    return this.request('POST', `/sessions/${sessionId}/next-round`);
+  }
+}

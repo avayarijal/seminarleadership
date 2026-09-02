@@ -17,6 +17,8 @@ import { dirname, resolve, relative, sep } from 'node:path';
 const CLIENT = resolve(import.meta.dirname, '../../src/client');
 const CONSOLE_ENTRY = resolve(CLIENT, 'console/main.tsx');
 const PARTICIPANT_DIR = resolve(CLIENT, 'participant');
+const CONSOLE_DIR = resolve(CLIENT, 'console');
+const SHARED_DIR = resolve(CLIENT, 'shared');
 
 const SPECIFIER = /(?:^|[\s;{])(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s*['"]([^'"]+)['"]/g;
 
@@ -76,6 +78,16 @@ describe('G8 — the console bundle cannot reach participant code', () => {
       leaked.map((file) => relative(CLIENT, file)),
       'console bundle reached participant modules',
     ).toEqual([]);
+  });
+
+  it('stays inside console/ and shared/, so a new directory cannot creep in', () => {
+    // Stronger than "not participant": an allowlist. Anything shared with the
+    // participant bundle has to be code that is safe on a projector, and putting it in
+    // shared/ is the deliberate act that says so.
+    const outside = [...importGraph(CONSOLE_ENTRY)].filter(
+      (file) => !isUnder(file, CONSOLE_DIR) && !isUnder(file, SHARED_DIR),
+    );
+    expect(outside.map((file) => relative(CLIENT, file))).toEqual([]);
   });
 
   it('detects a cross-import at any depth, not only a direct one', () => {

@@ -1,0 +1,207 @@
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { App } from '../../src/client/console/App';
+import { ConsoleApi, type PresenterState } from '../../src/client/console/lib/api';
+import { allTriosIn, credentialsFromUrl, formatRemaining, isUrgent } from '../../src/client/console/lib/entry';
+
+const presenter = (over: Partial<PresenterState> = {}): PresenterState => ({
+  joinCode: 'QMRT4',
+  phase: 'lobby',
+  round: 1,
+  startedAt: null,
+  endsAt: null,
+  trioNames: [],
+  submittedCount: 0,
+  expectedTrioCount: 0,
+  lateJoinOpen: false,
+  ...over,
+});
+
+interface Call {
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+const consoleApi = (
+  handler: (call: Call) => { status: number; body: unknown },
+): { api: ConsoleApi; calls: Call[] } => {
+  const calls: Call[] = [];
+  const api = new ConsoleApi({
+    fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const call: Call = {
+        method: init?.method ?? 'GET',
+        path: String(input),
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      };
+      calls.push(call);
+      const { status, body } = handler(call);
+      return new Response(body === undefined ? '' : JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch,
+  });
+  return { api, calls };
+};
+
+/** A console wired to a fixed presenter payload, already authenticated. */
+const mounted = (state: PresenterState, extra?: (call: Call) => { status: number; body: unknown } | null) => {
+  const { api, calls } = consoleApi((call) => {
+    const custom = extra?.(call);
+    if (custom) return custom;
+    if (call.path.endsWith('/presenter-token')) return { status: 200, body: { presenterToken: 'tok.sig' } };
+    if (call.path.endsWith('/presenter')) return { status: 200, body: state };
+    return { status: 200, body: {} };
+  });
+  render(<App api={api} search="?s=abc123&k=thekey" />);
+  return { calls };
+};
+
+const SEARCH = '?s=abc123&k=thekey';
+
+describe('console authentication (§10.1)', () => {
+  it('exchanges the key in the URL for a token', async () => {
+    const { calls } = mounted(presenter());
+    await screen.findByText('Lobby');
+
+    const exchange = calls.find((call) => call.path.endsWith('/presenter-token'));
+    expect(exchange?.body).toEqual({ presenterKey: 'thekey' });
+    // Everything after it is authenticated and only ever a presenter path.
+    expect(calls.every((call) => !call.path.includes('/trios/'))).toBe(true);
+  });
+
+  it('refuses a wrong presenter key plainly, without crashing', async () => {
+    const { api } = consoleApi((call) => {
+      if (call.path.endsWith('/presenter-token')) {
+        return { status: 403, body: { error: { code: 'forbidden', message: 'That token is not scoped.' } } };
+      }
+      return { status: 200, body: presenter() };
+    });
+
+    render(<App api={api} search={SEARCH} />);
+    expect(await screen.findByText('Console unavailable')).toBeTruthy();
+    expect(screen.getByText(/presenter key is not right/)).toBeTruthy();
+    expect(screen.queryByText('Lobby')).toBeNull();
+  });
+
+  it('refuses a URL with no key at all', async () => {
+    const { api } = consoleApi(() => ({ status: 200, body: presenter() }));
+    render(<App api={api} search="?s=abc123" />);
+
+    expect(await screen.findByText('Console unavailable')).toBeTruthy();
+    expect(screen.getByText(/console URL is incomplete/)).toBeTruthy();
+  });
+});
+
+describe('/console/lobby', () => {
+  it('shows the join code at projection size', async () => {
+    const { container } = render(<div />);
+    mounted(presenter({ joinCode: 'QMRT4' }));
+
+    await screen.findByText('Lobby');
+    const code = document.querySelector('[data-join-code]') as HTMLElement;
+    expect(code.textContent).toBe('QMRT4');
+    expect(code.style.fontSize).toContain('clamp');
+    expect(container).toBeTruthy();
+  });
+
+  it('disables Start with zero trios and enables it with one', async () => {
+    mounted(presenter({ expectedTrioCount: 0 }));
+    await screen.findByText('Lobby');
+    expect(screen.getByRole('button', { name: 'Start round' })).toHaveProperty('disabled', true);
+    expect(screen.getByText('Waiting for the first trio to join.')).toBeTruthy();
+  });
+
+  it('enables Start once a trio is enrolled', async () => {
+    mounted(presenter({ expectedTrioCount: 1, trioNames: ['Table 4'] }));
+    await screen.findByText('Lobby');
+
+    expect(screen.getByRole('button', { name: 'Start round' })).toHaveProperty('disabled', false);
+    expect(screen.getByText('Table 4')).toBeTruthy();
+  });
+});
+
+describe('/console/live', () => {
+  it('shows the count and holds Release back until everyone is in', async () => {
+    mounted(presenter({ phase: 'live', submittedCount: 2, expectedTrioCount: 3, endsAt: Date.now() + 300_000, startedAt: Date.now() }));
+
+    await screen.findByText(/of 3 submitted/);
+    expect(screen.queryByRole('button', { name: 'Release reports' })).toBeNull();
+    expect(screen.getByText(/Reports are held until every trio is in/)).toBeTruthy();
+  });
+
+  it('offers Release once submitted equals expected', async () => {
+    mounted(presenter({ phase: 'auditing', submittedCount: 3, expectedTrioCount: 3 }));
+
+    expect(await screen.findByRole('button', { name: 'Release reports' })).toBeTruthy();
+    expect(screen.getByText('All 3 trios are in.')).toBeTruthy();
+  });
+
+  it('offers Start round 2 after release in round 1', async () => {
+    mounted(presenter({ phase: 'released', round: 1, submittedCount: 3, expectedTrioCount: 3 }));
+
+    expect(await screen.findByRole('button', { name: 'Start round 2' })).toBeTruthy();
+    expect(screen.getByText('Round 1 reports released.')).toBeTruthy();
+  });
+
+  it('does not offer Start round 2 after release in round 2', async () => {
+    mounted(presenter({ phase: 'released', round: 2, submittedCount: 3, expectedTrioCount: 3 }));
+
+    await screen.findByText('Round 2 reports released.');
+    expect(screen.queryByRole('button', { name: 'Start round 2' })).toBeNull();
+    expect(screen.getByText(/That is the session/)).toBeTruthy();
+  });
+});
+
+describe('/console/chart', () => {
+  it('names the phase that builds it and shows no bars or numbers', async () => {
+    mounted(presenter({ phase: 'released', round: 1, submittedCount: 3, expectedTrioCount: 3 }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
+    expect(await screen.findByText('Phase 9 (audit agent)')).toBeTruthy();
+    expect(screen.getByText(/would be read as the result/)).toBeTruthy();
+  });
+});
+
+describe('the console countdown (G5)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('derives from endsAt and goes urgent in the final fifth', async () => {
+    const startedAt = 1_000_000;
+    const endsAt = startedAt + 480_000;
+    vi.setSystemTime(startedAt);
+
+    mounted(presenter({ phase: 'live', startedAt, endsAt, submittedCount: 0, expectedTrioCount: 3 }));
+    await vi.waitFor(() => expect(screen.getByText('8:00')).toBeTruthy());
+    expect(document.querySelector('[data-urgent="true"]')).toBeNull();
+
+    vi.setSystemTime(endsAt - 60_000);
+    act(() => void vi.advanceTimersByTime(250));
+    expect(screen.getByText('1:00')).toBeTruthy();
+    expect(document.querySelector('[data-urgent="true"]')).toBeTruthy();
+  });
+});
+
+describe('the console helpers', () => {
+  it('reads the session and key out of the URL', () => {
+    expect(credentialsFromUrl('?s=abc&k=key')).toEqual({ sessionId: 'abc', presenterKey: 'key' });
+    expect(credentialsFromUrl('?s=abc')).toBeNull();
+    expect(credentialsFromUrl('?k=key')).toBeNull();
+    expect(credentialsFromUrl('')).toBeNull();
+  });
+
+  it('decides "everyone is in" from the server counts, never a hardcoded 9', () => {
+    expect(allTriosIn(3, 3)).toBe(true);
+    expect(allTriosIn(2, 3)).toBe(false);
+    expect(allTriosIn(0, 0)).toBe(false);
+    expect(allTriosIn(10, 9)).toBe(true);
+  });
+
+  it('formats and flags the clock the same way the participant does', () => {
+    expect(formatRemaining(1_480_000, 1_000_000)).toBe('8:00');
+    expect(isUrgent(1_000_000, 1_480_000, 1_384_000)).toBe(true);
+    expect(isUrgent(1_000_000, 1_480_000, 1_100_000)).toBe(false);
+  });
+});

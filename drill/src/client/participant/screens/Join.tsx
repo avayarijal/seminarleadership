@@ -104,10 +104,14 @@ export const Join = ({
           inputMode="text"
           autoCapitalize="characters"
           autoComplete="off"
-          placeholder="5 characters from the screen"
+          placeholder="5 characters"
           value={joinCode}
           onChange={(event) => setJoinCode(event.target.value)}
         />
+        <p style={{ margin: '4px 0 0', fontSize: '12.5px', opacity: 0.6 }}>
+          Shown on the presenter's screen at the front of the room. Scanning the QR code fills this in
+          for you.
+        </p>
       </div>
 
       <div className="field">

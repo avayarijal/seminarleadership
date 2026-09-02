@@ -272,6 +272,17 @@ const sessionRoutes = async (
     });
   }
 
+  // Unauthenticated by design: the presenter key IS the credential, and the console
+  // arrives holding it from the URL printed at session creation (§10.1).
+  if (path === 'presenter-token' && method === 'POST') {
+    const body = await readJsonBody(request);
+    if (!body.ok) return fromError(body.error);
+    const presenterKey = requiredString(body.value, 'presenterKey');
+    if (!presenterKey.ok) return fromError(presenterKey.error);
+
+    return fromResult(await stub.exchangePresenterKey({ presenterKey: presenterKey.value }));
+  }
+
   if (path === 'presenter' && method === 'GET') {
     return withPresenter(request, stub, async ({ stub: session }) => fromResult(await session.getPresenterState()));
   }

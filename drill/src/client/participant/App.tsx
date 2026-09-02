@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Api, type TrioState } from './lib/api';
 import { SessionStore, type StoredSession } from './lib/store';
 import { isBuilt, resolveParticipantRoute, revealIsAllowed, type ParticipantRoute } from './lib/guard';
-import { startPolling, type Poller } from './lib/polling';
+import { startPolling, type Poller } from '../shared/polling';
 import { joinCodeFromUrl } from './lib/entry';
 import { Header } from './screens/Chrome';
 import { Join, type JoinResult } from './screens/Join';
@@ -43,7 +43,7 @@ export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) =>
       return;
     }
 
-    const poller = startPolling(client, session.trioId, { onState: setState });
+    const poller = startPolling(() => client.trioState(session.trioId), { onState: setState });
     pollerRef.current = poller;
     return () => poller.stop();
   }, [client, session]);
