@@ -40,9 +40,11 @@ readable forever, including files deleted later.
 1. No API keys, tokens, or secrets are ever committed. The Gemini key lives only in
    Cloudflare's secret store, set with `wrangler secret put`. Never in a file, never
    "temporarily to test it".
-2. No answer keys, corrected memos, ground truths, or marking fixtures are committed
-   before the seminar has been delivered. They are held locally and pushed once,
-   afterwards. If a task seems to require one in the repo, stop and ask.
+2. This repository is private until after the seminar has been delivered, which is what
+   protects the answer-key material it contains — the specification's error mapping, the
+   scenario claim keys, and the prototype's client-side key. Making it public is a
+   deliberate act, not a default. Private buys timing, not permanence: everything
+   committed while private becomes visible in one step if it is ever opened.
 3. No answer data may reach a participant device before that round's reports are
    released. This is the activity's central guarantee — if it leaks, the exercise
    doesn't work, in front of a class.
