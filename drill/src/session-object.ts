@@ -4,6 +4,8 @@ import { err, forbidden, ok, unauthenticated, wrongPhase, type Result } from './
 import { newId, newPresenterKey, newResumeCode, newSigningSecret } from './ids';
 import { mintToken, verifyToken } from './tokens';
 import type { Flag, FlagSource, Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
+import { getScenario, scenarioName as lookupScenarioName } from './content';
+import type { Block, Paragraph } from './content/types';
 
 /* -- Method inputs and outputs -------------------------------------------- */
 
@@ -50,6 +52,8 @@ export interface Assignment {
   trioId: string;
   trioName: string;
   scenarioId: string;
+  /** Resolved from the content registry; null if the id has no scenario module. */
+  scenarioName: string | null;
 }
 
 export interface RoundStarted {
@@ -106,7 +110,7 @@ export interface TrioState {
   endsAt: number | null;
   /** Null until the trio has a round in progress. */
   scenarioId: string | null;
-  /** Scenario content arrives in Phase 3; the name cannot be resolved yet. */
+  /** Resolved from the content registry. Null while the trio has no round. */
   scenarioName: string | null;
   coachRemaining: number | null;
   submittedAt: number | null;
@@ -114,6 +118,13 @@ export interface TrioState {
   submittedCount: number;
   expectedTrioCount: number;
   reportsReleasedAt: number | null;
+}
+
+/** §10.3 GET /trios/:id/documents. Three fields, and nothing that could carry an answer. */
+export interface TrioDocuments {
+  documentA: Block[];
+  documentB: Paragraph[];
+  instructions: string;
 }
 
 export interface FlagList {
@@ -421,7 +432,12 @@ export class SessionObject extends DurableObject<Env> {
     trios.forEach((trio, index) => {
       const scenarioId = order[index % order.length] as string;
       this.createTrioRound(trio.id, 1, scenarioId, session.round1CoachBudget);
-      assignments.push({ trioId: trio.id, trioName: trio.name, scenarioId });
+      assignments.push({
+        trioId: trio.id,
+        trioName: trio.name,
+        scenarioId,
+        scenarioName: lookupScenarioName(scenarioId),
+      });
     });
 
     const { startedAt, endsAt } = this.startLiveRound(session, 1, session.round1Seconds);
@@ -602,7 +618,12 @@ export class SessionObject extends DurableObject<Env> {
     const assignments: Assignment[] = [];
     for (const trio of trios) {
       this.createTrioRound(trio.id, 2, session.round2ScenarioId, session.round2CoachBudget);
-      assignments.push({ trioId: trio.id, trioName: trio.name, scenarioId: session.round2ScenarioId });
+      assignments.push({
+        trioId: trio.id,
+        trioName: trio.name,
+        scenarioId: session.round2ScenarioId,
+        scenarioName: lookupScenarioName(session.round2ScenarioId),
+      });
     }
 
     // startLiveRound clears reportsReleasedAt: round 1's release must not read as
@@ -819,6 +840,37 @@ export class SessionObject extends DurableObject<Env> {
     return ok({ deleted: true });
   }
 
+  /* -- documents (§10.3, G1) ------------------------------------------------ */
+
+  /**
+   * The two documents for the trio's current round, and the drill instructions.
+   *
+   * G1: this is the payload a participant device holds for the whole round, so it
+   * carries no claim data of any kind — no claims array, no count, no errorType, no
+   * groundTruth, no memoSpan. The response is assembled from three named fields. The
+   * Scenario object is never spread, so a field added to Scenario later cannot leak
+   * into it by accident.
+   */
+  async getDocuments(input: { trioId: string }): Promise<Result<TrioDocuments>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+
+    const round = this.readableRound(found.value, input.trioId);
+    if (!round.ok) return round;
+
+    const row = this.sql.exec('SELECT scenarioId FROM trio_rounds WHERE id = ? LIMIT 1', round.value.id).one();
+    const scenarioId = String(row['scenarioId']);
+
+    const scenario = getScenario(scenarioId);
+    if (!scenario) return err('not_found', 'That scenario is not loaded.', 404);
+
+    return ok({
+      documentA: scenario.documentA,
+      documentB: scenario.documentB,
+      instructions: scenario.instructions,
+    });
+  }
+
   /* -- authentication (§8.5, G7) ------------------------------------------ */
 
   /**
@@ -930,7 +982,7 @@ export class SessionObject extends DurableObject<Env> {
       round: session.round,
       endsAt: session.endsAt,
       scenarioId: trioRound?.scenarioId ?? null,
-      scenarioName: null,
+      scenarioName: lookupScenarioName(trioRound?.scenarioId ?? null),
       coachRemaining: trioRound?.coachRemaining ?? null,
       submittedAt: trioRound?.submittedAt ?? null,
       flagCount,

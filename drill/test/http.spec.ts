@@ -254,7 +254,6 @@ describe('unimplemented routes', () => {
     const cases: Array<[string, RequestInit, string]> = [
       [`/sessions/${created.sessionId}/aggregate`, presenter, 'Phase 9'],
       [`/sessions/${created.sessionId}/comparison`, presenter, 'Phase 9'],
-      [`/trios/${trio.trioId}/documents`, auth, 'Phase 3'],
       [`/trios/${trio.trioId}/report`, auth, 'Phase 9'],
       [`/trios/${trio.trioId}/reveal`, auth, 'Phase 3'],
     ];

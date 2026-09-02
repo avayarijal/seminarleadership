@@ -285,11 +285,10 @@ const sessionRoutes = async (
         round: started.value.round,
         endsAt: started.value.endsAt,
         expectedTrioCount: started.value.expectedTrioCount,
-        // scenarioName needs scenario content, which arrives in Phase 3.
         assignments: started.value.assignments.map((assignment) => ({
           trioName: assignment.trioName,
           scenarioId: assignment.scenarioId,
-          scenarioName: null,
+          scenarioName: assignment.scenarioName,
         })),
       });
     });
@@ -349,7 +348,9 @@ const trioRoutes = async (request: Request, env: Env, trioId: string, rest: stri
   }
 
   if (path === 'documents' && method === 'GET') {
-    return notImplemented('GET /trios/:id/documents', 'Phase 3 (content loading)');
+    return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) =>
+      fromResult(await stub.getDocuments({ trioId: verifiedTrioId })),
+    );
   }
   if (path === 'flags' && method === 'GET') {
     return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) =>
