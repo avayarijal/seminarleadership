@@ -91,11 +91,22 @@ export interface FlagRow {
   /** May be empty in storage while a trio is still typing (D10, D9). */
   evidence: string;
   source: FlagSource;
+  /** Both null, or both set. Enforced by a CHECK constraint. */
+  memoSpanPara: number | null;
+  memoSpanSentence: number | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
 
-export type Flag = FlagRow;
+/** Where in Document B a flag was tapped. Null when the flag was typed by hand. */
+export interface MemoSpan {
+  para: number;
+  sentence: number;
+}
+
+export interface Flag extends Omit<FlagRow, 'memoSpanPara' | 'memoSpanSentence'> {
+  memoSpan: MemoSpan | null;
+}
 
 /* -- coach_messages ------------------------------------------------------- */
 

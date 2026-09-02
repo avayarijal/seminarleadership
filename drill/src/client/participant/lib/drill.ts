@@ -2,7 +2,7 @@
  * Pure helpers for the drill screen. No React, no fetch — everything here is a function
  * of its arguments, so the rules the round depends on can be tested directly.
  */
-import type { Flag } from './api';
+import type { Flag, MemoSpan } from './api';
 
 /* -- the clock (G5, D11) --------------------------------------------------- */
 
@@ -43,19 +43,25 @@ export const isUrgent = (startedAt: number | null, endsAt: number | null, now: n
 /**
  * Which memo sentences already carry a flag.
  *
- * Matched on the claim text, because that is what tapping a sentence stores. A trio that
- * edits a claim into something other than the sentence loses the marker — the flag is
- * still theirs and still in the catch list, it simply no longer points at a sentence the
- * server can identify. Nothing here knows anything about which sentences matter.
+ * Matched on the flag's memoSpan, not on its text. A trio that reworks its claim into
+ * its own words keeps the mark, and tapping a marked sentence opens the flag that is
+ * already there instead of quietly adding a second — which would cost them a slot,
+ * since an error can only be caught once (§14.1) and the duplicate resolves as
+ * Unresolved.
+ *
+ * A typed flag has no span and marks nothing: the trio never pointed at a sentence.
  */
-export const flaggedSentences = (flags: readonly Flag[]): ReadonlySet<string> =>
-  new Set(flags.map((flag) => flag.claim.trim()).filter((claim) => claim !== ''));
+export const flagsForSpan = (flags: readonly Flag[], span: MemoSpan): Flag[] =>
+  flags.filter(
+    (flag) => flag.memoSpan !== null && flag.memoSpan.para === span.para && flag.memoSpan.sentence === span.sentence,
+  );
 
-export const isSentenceFlagged = (flags: readonly Flag[], sentence: string): boolean =>
-  flaggedSentences(flags).has(sentence.trim());
+export const isSpanFlagged = (flags: readonly Flag[], span: MemoSpan): boolean =>
+  flagsForSpan(flags, span).length > 0;
 
-export const flagsForSentence = (flags: readonly Flag[], sentence: string): Flag[] =>
-  flags.filter((flag) => flag.claim.trim() === sentence.trim());
+/** The flag a tap should open, or null when the sentence is untouched. */
+export const flagAtSpan = (flags: readonly Flag[], span: MemoSpan): Flag | null =>
+  flagsForSpan(flags, span)[0] ?? null;
 
 /* -- the evidence rule (§10.4) --------------------------------------------- */
 

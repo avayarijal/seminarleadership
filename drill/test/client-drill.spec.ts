@@ -3,10 +3,11 @@ import {
   FALLBACK_URGENT_MS,
   claimIsUsable,
   flagCountLabel,
-  flagsForSentence,
+  flagAtSpan,
+  flagsForSpan,
   flagsMissingEvidence,
   formatRemaining,
-  isSentenceFlagged,
+  isSpanFlagged,
   isUrgent,
   remainingMs,
 } from '../src/client/participant/lib/drill';
@@ -18,6 +19,7 @@ const flag = (over: Partial<Flag> = {}): Flag => ({
   claim: 'Headcount has grown 35% since 2024',
   evidence: 'The fact sheet says 20 → 27.',
   source: 'tap',
+  memoSpan: { para: 1, sentence: 1 },
   createdAt: 1,
   updatedAt: 1,
   ...over,
@@ -60,25 +62,33 @@ describe('the clock is a view of endsAt (G5, D11)', () => {
 });
 
 describe('which sentences carry a flag (departure 2)', () => {
-  const flags = [flag(), flag({ id: 'f2', claim: '  Demand signals are equally clear.  ' })];
+  const flags = [flag(), flag({ id: 'f2', memoSpan: { para: 2, sentence: 0 } })];
 
-  it('matches on the claim text, ignoring surrounding space', () => {
-    expect(isSentenceFlagged(flags, 'Headcount has grown 35% since 2024')).toBe(true);
-    expect(isSentenceFlagged(flags, 'Demand signals are equally clear.')).toBe(true);
-    expect(isSentenceFlagged(flags, 'Korimako IT is well positioned.')).toBe(false);
+  it('marks a sentence from the flag span, not its text', () => {
+    expect(isSpanFlagged(flags, { para: 1, sentence: 1 })).toBe(true);
+    expect(isSpanFlagged(flags, { para: 2, sentence: 0 })).toBe(true);
+    expect(isSpanFlagged(flags, { para: 0, sentence: 0 })).toBe(false);
   });
 
-  it('does not match a sentence that merely contains the claim', () => {
-    expect(isSentenceFlagged([flag({ claim: 'Headcount' })], 'Headcount has grown 35% since 2024')).toBe(false);
+  it('keeps the mark after the claim is reworded', () => {
+    const reworded = [flag({ claim: 'the 35% headcount figure looks made up' })];
+    expect(isSpanFlagged(reworded, { para: 1, sentence: 1 })).toBe(true);
   });
 
-  it('reports every flag against one sentence, since a trio may add two', () => {
+  it('marks nothing for a flag typed by hand', () => {
+    const typed = [flag({ id: 'typed', source: 'typed', memoSpan: null })];
+    expect(isSpanFlagged(typed, { para: 1, sentence: 1 })).toBe(false);
+    expect(flagAtSpan(typed, { para: 1, sentence: 1 })).toBeNull();
+  });
+
+  it('offers the existing flag for a tapped sentence, so a second is never created', () => {
+    expect(flagAtSpan(flags, { para: 1, sentence: 1 })?.id).toBe('f1');
+    expect(flagAtSpan(flags, { para: 0, sentence: 0 })).toBeNull();
+  });
+
+  it('reports every flag against one span, if two ever exist', () => {
     const doubled = [flag({ id: 'a' }), flag({ id: 'b' })];
-    expect(flagsForSentence(doubled, 'Headcount has grown 35% since 2024').map((f) => f.id)).toEqual(['a', 'b']);
-  });
-
-  it('ignores a flag with an empty claim, which can never mark a sentence', () => {
-    expect(isSentenceFlagged([flag({ claim: '   ' })], '')).toBe(false);
+    expect(flagsForSpan(doubled, { para: 1, sentence: 1 }).map((each) => each.id)).toEqual(['a', 'b']);
   });
 });
 
@@ -90,7 +100,7 @@ describe('the evidence rule at the form (§10.4)', () => {
       flag({ id: 'spaces', evidence: '   ' }),
       flag({ id: 'newline', evidence: '\n\t' }),
     ];
-    expect(flagsMissingEvidence(flags).map((f) => f.id)).toEqual(['blank', 'spaces', 'newline']);
+    expect(flagsMissingEvidence(flags).map((each) => each.id)).toEqual(['blank', 'spaces', 'newline']);
   });
 
   it('lets a flag exist with a claim and no evidence (D10)', () => {

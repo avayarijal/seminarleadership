@@ -396,6 +396,89 @@ describe('evidence is required on a deliberate submit, never on the timer', () =
   });
 });
 
+describe('memoSpan anchors a flag to the sentence it came from', () => {
+  it('stores the span of a tapped flag and returns it', async () => {
+    const { a } = await seed();
+
+    const response = await createFlag(a, {
+      claim: 'Headcount has grown 35% since 2024',
+      evidence: '',
+      source: 'tap',
+      memoSpan: { para: 1, sentence: 1 },
+    });
+    expect(response.status).toBe(201);
+    expect((await response.json<{ flag: Flag }>()).flag.memoSpan).toEqual({ para: 1, sentence: 1 });
+    expect((await listFlags(a))[0]!.memoSpan).toEqual({ para: 1, sentence: 1 });
+  });
+
+  it('stores null for a flag typed by hand', async () => {
+    const { a } = await seed();
+    const response = await createFlag(a, { claim: 'Something looks off', evidence: '', source: 'typed' });
+
+    expect(response.status).toBe(201);
+    expect((await response.json<{ flag: Flag }>()).flag.memoSpan).toBeNull();
+  });
+
+  it('keeps the span when the claim is edited', async () => {
+    const { a } = await seed();
+    const created = (await (
+      await createFlag(a, {
+        claim: 'Headcount has grown 35% since 2024',
+        evidence: '',
+        source: 'tap',
+        memoSpan: { para: 1, sentence: 1 },
+      })
+    ).json<{ flag: Flag }>()).flag;
+
+    const patched = await call(
+      'PATCH',
+      `/trios/${a.trioId}/flags/${created.id}`,
+      { claim: 'the 35% figure looks invented', evidence: '20 to 27 is exactly 35%.' },
+      a.trioToken,
+    );
+    expect(patched.status).toBe(200);
+    expect((await patched.json<{ flag: Flag }>()).flag.memoSpan).toEqual({ para: 1, sentence: 1 });
+  });
+
+  it('ignores a memoSpan sent on an update, like source', async () => {
+    const { a } = await seed();
+    const created = (await (
+      await createFlag(a, { claim: 'c', evidence: 'e', source: 'tap', memoSpan: { para: 1, sentence: 1 } })
+    ).json<{ flag: Flag }>()).flag;
+
+    await call(
+      'PATCH',
+      `/trios/${a.trioId}/flags/${created.id}`,
+      { claim: 'c2', memoSpan: { para: 0, sentence: 0 } },
+      a.trioToken,
+    );
+    expect((await listFlags(a))[0]!.memoSpan).toEqual({ para: 1, sentence: 1 });
+  });
+
+  it('refuses a span that points outside the memo', async () => {
+    const { a } = await seed();
+
+    for (const memoSpan of [
+      { para: 99, sentence: 0 },
+      { para: 0, sentence: 99 },
+      { para: -1, sentence: 0 },
+      { para: 1.5, sentence: 0 },
+    ]) {
+      const response = await createFlag(a, { claim: 'c', evidence: '', source: 'tap', memoSpan });
+      expect(response.status, JSON.stringify(memoSpan)).toBe(422);
+    }
+    expect(await listFlags(a)).toHaveLength(0);
+  });
+
+  it('refuses a malformed span shape', async () => {
+    const { a } = await seed();
+    for (const memoSpan of ['1,1', [1, 1], { para: '1', sentence: 1 }, { para: 1 }]) {
+      const response = await createFlag(a, { claim: 'c', evidence: '', source: 'tap', memoSpan });
+      expect(response.status, JSON.stringify(memoSpan)).toBe(422);
+    }
+  });
+});
+
 describe("one trio cannot reach another trio's flags", () => {
   it("404s trio A on trio B's flagId, and leaves B's flag intact", async () => {
     const { a, b } = await seed();

@@ -373,7 +373,26 @@ const trioRoutes = async (request: Request, env: Env, trioId: string, rest: stri
       const source = body.value['source'];
       if (source !== 'tap' && source !== 'typed') return malformed("'source' must be 'tap' or 'typed'.");
 
-      return fromResult(await stub.createFlag({ trioId: verifiedTrioId, claim, evidence, source }), 201);
+      // memoSpan is optional: it records where a tapped flag came from, so the device
+      // can keep the sentence marked after the claim is reworded. Shape is checked
+      // here; whether it resolves to a real sentence is checked against the scenario.
+      const rawSpan = body.value['memoSpan'];
+      let memoSpan: { para: number; sentence: number } | null = null;
+      if (rawSpan !== undefined && rawSpan !== null) {
+        if (typeof rawSpan !== 'object' || Array.isArray(rawSpan)) {
+          return malformed("'memoSpan' must be an object with 'para' and 'sentence'.");
+        }
+        const { para, sentence } = rawSpan as Record<string, unknown>;
+        if (typeof para !== 'number' || typeof sentence !== 'number') {
+          return malformed("'memoSpan.para' and 'memoSpan.sentence' must be numbers.");
+        }
+        memoSpan = { para, sentence };
+      }
+
+      return fromResult(
+        await stub.createFlag({ trioId: verifiedTrioId, claim, evidence, source, memoSpan }),
+        201,
+      );
     });
   }
 

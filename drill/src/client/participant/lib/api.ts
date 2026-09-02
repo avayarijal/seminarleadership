@@ -102,12 +102,23 @@ export interface TrioDocuments {
 
 export type FlagSource = 'tap' | 'typed';
 
+/** Where in Document B a flag was tapped. Null when it was typed by hand. */
+export interface MemoSpan {
+  para: number;
+  sentence: number;
+}
+
 export interface Flag {
   id: string;
   trioRoundId: string;
   claim: string;
   evidence: string;
   source: FlagSource;
+  /**
+   * Set at creation, never changed by an edit. It is what keeps a sentence marked
+   * after a trio rewords its claim — a client convenience, not marking data.
+   */
+  memoSpan: MemoSpan | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -219,7 +230,10 @@ export class Api {
    * justifies it against the fact sheet afterwards, which is how an eight-minute round
    * is actually worked.
    */
-  createFlag(trioId: string, input: { claim: string; evidence: string; source: FlagSource }): Promise<{ flag: Flag }> {
+  createFlag(
+    trioId: string,
+    input: { claim: string; evidence: string; source: FlagSource; memoSpan?: MemoSpan | null },
+  ): Promise<{ flag: Flag }> {
     return this.request('POST', `/trios/${trioId}/flags`, input);
   }
 

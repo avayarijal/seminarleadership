@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, type Api, type Flag, type TrioDocuments, type TrioState } from '../../lib/api';
+import { ApiError, type Api, type Flag, type MemoSpan, type TrioDocuments, type TrioState } from '../../lib/api';
 import { flagCountLabel, flagsMissingEvidence } from '../../lib/drill';
 import { ErrorNote } from '../Chrome';
 import { DocumentA, DocumentB } from './Documents';
@@ -82,6 +82,7 @@ export const Drill = ({
           claim: draft.claim,
           evidence: draft.evidence,
           source: draft.source,
+          memoSpan: draft.memoSpan,
         });
       }
       setDraft(null);
@@ -162,8 +163,20 @@ export const Drill = ({
             flags={flags}
             instructions={documents.instructions}
             disabled={frozen}
-            onTapSentence={(sentence) =>
-              setDraft({ flagId: null, claim: sentence, evidence: '', source: 'tap' })
+            onTapSentence={(sentence, span, existing) =>
+              // A sentence that already carries a flag opens that flag. Adding a second
+              // would cost the trio a slot: an error can only be caught once (§14.1).
+              setDraft(
+                existing
+                  ? {
+                      flagId: existing.id,
+                      claim: existing.claim,
+                      evidence: existing.evidence,
+                      source: existing.source,
+                      memoSpan: existing.memoSpan,
+                    }
+                  : { flagId: null, claim: sentence, evidence: '', source: 'tap', memoSpan: span },
+              )
             }
           />
         )}
@@ -176,12 +189,18 @@ export const Drill = ({
           busy={busy}
           frozen={frozen}
           highlightedFlagIds={highlightedFlagIds}
-          onOpenForm={() => setDraft({ flagId: null, claim: '', evidence: '', source: 'typed' })}
+          onOpenForm={() => setDraft({ flagId: null, claim: '', evidence: '', source: 'typed', memoSpan: null })}
           onDraftChange={setDraft}
           onCancel={() => setDraft(null)}
           onSave={() => void save()}
           onEdit={(flag) =>
-            setDraft({ flagId: flag.id, claim: flag.claim, evidence: flag.evidence, source: flag.source })
+            setDraft({
+              flagId: flag.id,
+              claim: flag.claim,
+              evidence: flag.evidence,
+              source: flag.source,
+              memoSpan: flag.memoSpan,
+            })
           }
           onDelete={(flag) => void remove(flag)}
         />

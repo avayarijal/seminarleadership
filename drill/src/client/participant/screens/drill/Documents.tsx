@@ -1,5 +1,5 @@
-import type { Block, Flag, Paragraph } from '../../lib/api';
-import { flagsForSentence } from '../../lib/drill';
+import type { Block, Flag, MemoSpan, Paragraph } from '../../lib/api';
+import { flagAtSpan } from '../../lib/drill';
 
 /**
  * Document A — the fact sheet. Renders both block types from §8.1: prose for the three
@@ -66,7 +66,8 @@ export const DocumentB = ({
   flags: Flag[];
   instructions: string;
   disabled: boolean;
-  onTapSentence: (sentence: string) => void;
+  /** Passed the sentence, where it sits, and the flag already on it if there is one. */
+  onTapSentence: (sentence: string, span: MemoSpan, existing: Flag | null) => void;
 }) => (
   <div
     className="card"
@@ -97,8 +98,9 @@ export const DocumentB = ({
     {paragraphs.map((paragraph, paragraphIndex) => (
       <p key={paragraphIndex} style={{ margin: 0 }}>
         {paragraph.map((sentence, sentenceIndex) => {
-          const matching = flagsForSentence(flags, sentence);
-          const flagged = matching.length > 0;
+          const span = { para: paragraphIndex, sentence: sentenceIndex };
+          const existing = flagAtSpan(flags, span);
+          const flagged = existing !== null;
 
           return (
             <span
@@ -108,14 +110,14 @@ export const DocumentB = ({
               data-flagged={flagged ? 'true' : 'false'}
               aria-pressed={disabled ? undefined : flagged}
               title={flagged ? 'Flagged by your trio. Tap to edit.' : undefined}
-              onClick={disabled ? undefined : () => onTapSentence(sentence)}
+              onClick={disabled ? undefined : () => onTapSentence(sentence, span, existing)}
               onKeyDown={
                 disabled
                   ? undefined
                   : (event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
-                        onTapSentence(sentence);
+                        onTapSentence(sentence, span, existing);
                       }
                     }
               }

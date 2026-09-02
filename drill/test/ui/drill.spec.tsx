@@ -108,6 +108,74 @@ describe('a flagged sentence stays marked (departure 2)', () => {
   });
 });
 
+describe('tapping an already-flagged sentence (follow-up 1)', () => {
+  it('opens the existing flag rather than creating a second', async () => {
+    const existing = flag({
+      id: 'f1',
+      claim: 'the 35% figure looks invented',
+      evidence: '20 to 27 is exactly 35%.',
+      memoSpan: { para: 0, sentence: 1 },
+    });
+    const { api, writes } = server([existing]);
+    render(<Drill api={api} state={trioState()} onChanged={noop} />);
+
+    await screen.findByText('AI-Drafted Advisory Memo');
+    fireEvent.click(screen.getByText(/Headcount has grown 35%/));
+
+    // The form is in edit mode, carrying the flag's own words — not the sentence's.
+    expect(await screen.findByText('Edit flag')).toBeTruthy();
+    expect((screen.getByLabelText('Memo claim') as HTMLTextAreaElement).value).toBe(
+      'the 35% figure looks invented',
+    );
+    expect((screen.getByLabelText('Your evidence') as HTMLTextAreaElement).value).toBe(
+      '20 to 27 is exactly 35%.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save flag' }));
+    await waitFor(() => expect(writes().length).toBeGreaterThan(0));
+    // A PATCH, never a second POST.
+    expect(writes().map((call) => call.method)).toEqual(['PATCH']);
+  });
+
+  it('keeps the sentence marked after the claim is reworded', async () => {
+    const reworded = flag({
+      id: 'f1',
+      claim: 'this percentage smells made up',
+      memoSpan: { para: 0, sentence: 1 },
+    });
+    const { api } = server([reworded]);
+    const { container } = render(<Drill api={api} state={trioState()} onChanged={noop} />);
+
+    await screen.findByText('AI-Drafted Advisory Memo');
+    await waitFor(() => expect(container.querySelector('[data-flagged="true"]')).toBeTruthy());
+    expect((container.querySelector('[data-flagged="true"]') as HTMLElement).textContent).toContain(
+      'Headcount has grown 35%',
+    );
+  });
+
+  it('marks nothing for a flag typed by hand', async () => {
+    const typed = flag({ id: 'f1', claim: 'Headcount has grown 35% since 2024', source: 'typed', memoSpan: null });
+    const { api } = server([typed]);
+    const { container } = render(<Drill api={api} state={trioState()} onChanged={noop} />);
+
+    await screen.findByText('AI-Drafted Advisory Memo');
+    await waitFor(() => expect(screen.getByText('Catch list')).toBeTruthy());
+    expect(container.querySelector('[data-flagged="true"]')).toBeNull();
+  });
+
+  it('sends the span when a fresh sentence is tapped', async () => {
+    const { api, writes } = server();
+    render(<Drill api={api} state={trioState()} onChanged={noop} />);
+
+    await screen.findByText('AI-Drafted Advisory Memo');
+    fireEvent.click(screen.getByText(/Headcount has grown 35%/));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save flag' }));
+
+    await waitFor(() => expect(writes().length).toBeGreaterThan(0));
+    expect(writes()[0]?.body).toMatchObject({ source: 'tap', memoSpan: { para: 0, sentence: 1 } });
+  });
+});
+
 describe('G1 — nothing about the answers reaches the device', () => {
   it('renders the documents with no claim data anywhere in the DOM', async () => {
     const { api } = server();

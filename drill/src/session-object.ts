@@ -3,7 +3,7 @@ import { SCHEMA } from './schema';
 import { err, forbidden, ok, unauthenticated, wrongPhase, type Result } from './errors';
 import { newId, newPresenterKey, newResumeCode, newSigningSecret } from './ids';
 import { mintToken, verifyToken } from './tokens';
-import type { Flag, FlagSource, Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
+import type { Flag, FlagRow, FlagSource, MemoSpan, Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
 import { getScenario, scenarioName as lookupScenarioName } from './content';
 import type { Block, Paragraph } from './content/types';
 
@@ -731,11 +731,50 @@ export class SessionObject extends DurableObject<Env> {
    * A flag belonging to another trio is 404, not 403: a 403 would confirm the id
    * exists, which is enough to probe another trio's list.
    */
+  /** Storage keeps the span as two columns; the API speaks in one object or null. */
+  private static toFlag(row: FlagRow): Flag {
+    const { memoSpanPara, memoSpanSentence, ...rest } = row;
+    return {
+      ...rest,
+      memoSpan:
+        memoSpanPara === null || memoSpanSentence === null
+          ? null
+          : { para: memoSpanPara, sentence: memoSpanSentence },
+    };
+  }
+
+  /**
+   * A memoSpan must point at a sentence that exists in the memo this trio was dealt.
+   * An out-of-range span would mark nothing and silently mislead the device, so it is
+   * refused rather than stored.
+   */
+  private validateMemoSpan(trioRoundId: string, span: MemoSpan): Result<MemoSpan> {
+    if (
+      !Number.isInteger(span.para) ||
+      !Number.isInteger(span.sentence) ||
+      span.para < 0 ||
+      span.sentence < 0
+    ) {
+      return err('malformed_body', "'memoSpan' must be two non-negative whole numbers.", 422);
+    }
+
+    const row = this.sql.exec('SELECT scenarioId FROM trio_rounds WHERE id = ? LIMIT 1', trioRoundId).one();
+    const scenario = getScenario(String(row['scenarioId']));
+    if (!scenario) return err('not_found', 'That scenario is not loaded.', 404);
+
+    const paragraph = scenario.documentB[span.para];
+    if (paragraph === undefined || paragraph[span.sentence] === undefined) {
+      return err('malformed_body', "'memoSpan' does not point at a sentence in this memo.", 422);
+    }
+    return ok(span);
+  }
+
   private flagRow(trioRoundId: string, flagId: string): Flag | undefined {
     const rows = this.sql
       .exec('SELECT * FROM flags WHERE id = ? AND trioRoundId = ? LIMIT 1', flagId, trioRoundId)
       .toArray();
-    return rows[0] as Flag | undefined;
+    const row = rows[0] as FlagRow | undefined;
+    return row ? SessionObject.toFlag(row) : undefined;
   }
 
   private ownFlag(trioRoundId: string, flagId: string): Result<Flag> {
@@ -746,9 +785,11 @@ export class SessionObject extends DurableObject<Env> {
 
   private flagsFor(trioRoundId: string): Flag[] {
     // Same ordering rule as trios: createdAt can tie within a millisecond, rowid cannot.
-    return this.sql
-      .exec('SELECT * FROM flags WHERE trioRoundId = ? ORDER BY createdAt ASC, rowid ASC', trioRoundId)
-      .toArray() as unknown as Flag[];
+    return (
+      this.sql
+        .exec('SELECT * FROM flags WHERE trioRoundId = ? ORDER BY createdAt ASC, rowid ASC', trioRoundId)
+        .toArray() as unknown as FlagRow[]
+    ).map(SessionObject.toFlag);
   }
 
   async listFlags(input: { trioId: string }): Promise<Result<FlagList>> {
@@ -766,6 +807,8 @@ export class SessionObject extends DurableObject<Env> {
     claim: string;
     evidence: string;
     source: FlagSource;
+    /** Set when the flag began as a tap on a sentence; null or absent when typed. */
+    memoSpan?: MemoSpan | null;
   }): Promise<Result<FlagResult>> {
     const found = this.requireSession();
     if (!found.ok) return found;
@@ -777,18 +820,27 @@ export class SessionObject extends DurableObject<Env> {
       return err('malformed_body', "'source' must be 'tap' or 'typed'.", 422);
     }
 
+    let span: MemoSpan | null = null;
+    if (input.memoSpan !== undefined && input.memoSpan !== null) {
+      const checked = this.validateMemoSpan(round.value.id, input.memoSpan);
+      if (!checked.ok) return checked;
+      span = checked.value;
+    }
+
     // evidence is stored exactly as given, empty included: a trio part-way through
     // typing at 0:00 must have its flag persisted, not refused (§8.4, D9, D10).
     const id = newId();
     const now = Date.now();
     this.sql.exec(
-      `INSERT INTO flags (id, trioRoundId, claim, evidence, source, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO flags (id, trioRoundId, claim, evidence, source, memoSpanPara, memoSpanSentence, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       round.value.id,
       input.claim,
       input.evidence,
       input.source,
+      span === null ? null : span.para,
+      span === null ? null : span.sentence,
       now,
       now,
     );
@@ -811,8 +863,9 @@ export class SessionObject extends DurableObject<Env> {
     const existing = this.ownFlag(round.value.id, input.flagId);
     if (!existing.ok) return existing;
 
-    // source is never updated: it records how the flag was first entered, which is
-    // the thing the group wants to measure.
+    // Neither source nor memoSpan is ever updated: both record how the flag began.
+    // Keeping the span through an edit is the whole point — a trio rewording its claim
+    // must not lose the mark on the sentence it came from.
     const claim = input.claim ?? existing.value.claim;
     const evidence = input.evidence ?? existing.value.evidence;
 

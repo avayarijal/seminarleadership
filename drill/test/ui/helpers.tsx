@@ -25,6 +25,7 @@ export const flag = (over: Partial<Flag> = {}): Flag => ({
   claim: 'Headcount has grown 35% since 2024',
   evidence: 'The fact sheet says 20 → 27.',
   source: 'tap',
+  memoSpan: { para: 0, sentence: 1 },
   createdAt: 1,
   updatedAt: 1,
   ...over,

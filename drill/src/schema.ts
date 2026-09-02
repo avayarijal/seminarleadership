@@ -77,8 +77,17 @@ CREATE TABLE IF NOT EXISTS flags (
   -- evidence is a 422 at the API boundary, not a database error.
   evidence     TEXT    NOT NULL,
   source       TEXT    NOT NULL CHECK (source IN ('tap', 'typed')),
+  -- Where in Document B this flag was tapped. Null for a flag typed by hand.
+  -- Set at creation and never changed, like source: it records how the flag began,
+  -- so a trio editing the claim text keeps the sentence marked.
+  -- This is a client convenience, not marking data. The audit agent matches on
+  -- substance (§14.1) and must not read these to decide what a flag refers to — a
+  -- trio may tap one sentence and write about another.
+  memoSpanPara      INTEGER,
+  memoSpanSentence  INTEGER,
   createdAt    INTEGER NOT NULL,
-  updatedAt    INTEGER NOT NULL
+  updatedAt    INTEGER NOT NULL,
+  CHECK ((memoSpanPara IS NULL) = (memoSpanSentence IS NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_flags_trioRound ON flags (trioRoundId);
 

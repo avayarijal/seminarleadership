@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Flag } from '../../lib/api';
+import type { Flag, MemoSpan } from '../../lib/api';
 import { claimIsUsable, flagCountLabel } from '../../lib/drill';
 import { ErrorNote } from '../Chrome';
 
@@ -8,6 +8,8 @@ export interface DraftFlag {
   claim: string;
   evidence: string;
   source: 'tap' | 'typed';
+  /** Carried through an edit untouched; the server ignores it on PATCH. */
+  memoSpan: MemoSpan | null;
 }
 
 /**
