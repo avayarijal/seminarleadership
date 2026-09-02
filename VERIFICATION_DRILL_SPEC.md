@@ -649,7 +649,7 @@ All operate on the trio's **current round**.
 
 | Method | Path | Body | Returns | Errors |
 |---|---|---|---|---|
-| GET | `/trios/:id/state` | — | `{name, resumeCode, phase, round, endsAt, scenarioName, coachRemaining, submittedAt, flagCount, submittedCount, expectedTrioCount, reportsReleasedAt}` | 401 |
+| GET | `/trios/:id/state` | — | `{name, resumeCode, phase, round, startedAt, endsAt, scenarioName, coachRemaining, submittedAt, flagCount, submittedCount, expectedTrioCount, reportsReleasedAt}` | 401 |
 | GET | `/trios/:id/documents` | — | `{documentA: Block[], documentB: Paragraph[], instructions}` | 401, 409 before live |
 | GET | `/trios/:id/flags` | — | `{flags: Flag[]}` | 401 |
 | POST | `/trios/:id/flags` | `{claim, evidence, source}` | `{flag}` · 201 | 422 claim empty or field missing, 409 submitted, 409 round not started |
@@ -661,6 +661,13 @@ All operate on the trio's **current round**.
 | GET | `/trios/:id/reveal?round=1\|2` | — | `{annotatedMemo, claims[], correctedMemo, closingLine}` | 403 before release |
 
 `GET /trios/:id/documents` returns no claim data (G1).
+
+**`startedAt` as well as `endsAt`.** The device renders the countdown from `endsAt` (G5, D11), but
+the drill screen also has to know when to switch it to the urgent treatment for the final fifth of
+the round — and a fifth of what is not derivable from `endsAt` alone. Sending both ends means the
+client computes the round's length rather than guessing it, tracking a high-water mark that a
+mid-round refresh would get wrong, or hardcoding 480 and 360 in a system that deliberately keeps
+round lengths as session data.
 
 Evidence shorter than about 10 characters is **accepted**, not rejected — a trio may submit a weak
 flag and learn from the report why it scored nothing.
