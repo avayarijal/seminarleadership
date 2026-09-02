@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ApiError, type Api } from '../../lib/api';
 
 export interface CoachTurn {
@@ -7,14 +7,12 @@ export interface CoachTurn {
 }
 
 /**
- * The coach panel.
- *
- * Phase 8 wires the model; until then POST /trios/:id/coach answers 501 and this panel
- * says so in plain words. It does not invent a reply — a scripted answer here would be
- * the one thing in the app pretending to be the thing the seminar is about.
+ * The coach panel (§13).
  *
  * The budget is never decremented locally (G4, G6, D12). A failed call costs nothing,
- * and the number in the header only moves when the server says it has.
+ * and the number in the header only moves when the server says it has — which is also
+ * why the input is disabled while a call is in flight: a double-tap silently spending
+ * two of four messages is the one bug that would visibly break the activity.
  */
 export const Coach = ({
   api,
@@ -33,6 +31,29 @@ export const Coach = ({
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // The transcript belongs to the round, not the page: a reload or a resume on another
+  // device must show the conversation the trio has already had.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .coachTranscript(trioId)
+      .then(({ messages }) => {
+        if (cancelled) return;
+        setTurns(
+          messages.map((message) => ({
+            who: message.role,
+            text: message.failed ? `${message.body}  (no answer — this one was free)` : message.body,
+          })),
+        );
+      })
+      .catch(() => {
+        // A transcript that will not load is not worth blocking the round for.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, trioId]);
+
   const spent = coachRemaining !== null && coachRemaining <= 0;
   const disabled = frozen || spent || busy;
 
@@ -48,11 +69,18 @@ export const Coach = ({
       setTurns((previous) => [...previous, { who: 'coach', text: reply.reply }]);
       onBudgetChanged();
     } catch (caught) {
-      const message =
-        caught instanceof ApiError && caught.code === 'not_implemented'
-          ? "The coach isn't connected yet — Phase 8 builds it. Your message wasn't sent, and it hasn't cost you anything."
-          : "The coach didn't answer that one — it hasn't cost you a message. Try again.";
+      // §13.4, verbatim. The second sentence appears only after three failures in a row,
+      // counted by the server, because by then the honest advice is to carry on without
+      // it rather than to keep trying.
+      let message = "The coach didn't answer that one — it hasn't cost you a message. Try again.";
+      if (caught instanceof ApiError && (caught.consecutiveFailures ?? 0) >= 3) {
+        message += ' If it keeps failing, carry on without it — the checking is yours either way.';
+      }
+      if (caught instanceof ApiError && caught.code === 'coach_budget_spent') {
+        message = "You're out of coach messages for this round.";
+      }
       setTurns((previous) => [...previous, { who: 'system', text: message }]);
+      onBudgetChanged();
     } finally {
       setBusy(false);
     }

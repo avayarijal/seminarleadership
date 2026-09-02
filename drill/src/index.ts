@@ -441,8 +441,39 @@ const trioRoutes = async (request: Request, env: Env, trioId: string, rest: stri
       return new Response(null, { status: 204 });
     });
   }
+  if (path === 'coach' && method === 'GET') {
+    return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) =>
+      fromResult(await stub.getCoachTranscript({ trioId: verifiedTrioId })),
+    );
+  }
+
   if (path === 'coach' && method === 'POST') {
-    return notImplemented('POST /trios/:id/coach', 'Phase 8 (coach)');
+    return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) => {
+      const body = await readJsonBody(request);
+      if (!body.ok) return fromError(body.error);
+      const message = requiredString(body.value, 'body');
+      if (!message.ok) return fromError(message.error);
+
+      const result = await stub.coach({ trioId: verifiedTrioId, body: message.value });
+      if (result.ok) return json(result.value);
+
+      // §13.4: a 503 carries how many attempts in a row have failed, so the device can
+      // add the second sentence at three without counting for itself.
+      if (result.error.code === 'coach_unavailable') {
+        const failures = await stub.coachFailureCount({ trioId: verifiedTrioId });
+        return json(
+          {
+            error: {
+              code: result.error.code,
+              message: result.error.message,
+              consecutiveFailures: failures.ok ? failures.value : 1,
+            },
+          },
+          503,
+        );
+      }
+      return fromError(result.error);
+    });
   }
   if (path === 'report' && method === 'GET') {
     return notImplemented('GET /trios/:id/report', 'Phase 9 (audit agent)');

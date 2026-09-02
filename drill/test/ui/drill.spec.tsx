@@ -32,8 +32,12 @@ const server = (initial = [] as ReturnType<typeof flag>[]) => {
       flags = flags.filter((existing) => !call.path.endsWith(existing.id));
       return { status: 204, body: undefined };
     }
+    if (call.path.endsWith('/coach') && call.method === 'GET') return { status: 200, body: { messages: [] } };
     if (call.path.endsWith('/coach')) {
-      return { status: 501, body: { error: { code: 'not_implemented', message: 'Phase 8 builds it.' } } };
+      return {
+        status: 200,
+        body: { reply: 'What do the raw figures on the fact sheet say?', remaining: 3 },
+      };
     }
     if (call.path.endsWith('/submit')) return { status: 200, body: { submittedAt: 1, submittedBy: 'trio' } };
     return { status: 404, body: { error: { code: 'not_found', message: 'no' } } };
@@ -226,8 +230,8 @@ describe('G1 — nothing about the answers reaches the device', () => {
   });
 });
 
-describe('the coach panel against a 501', () => {
-  it('says the coach is not connected and does not invent a reply', async () => {
+describe('the coach panel (§13)', () => {
+  it('shows the trio\'s question and the coach\'s reply', async () => {
     const { api } = server();
     render(<Drill api={api} state={trioState()} onChanged={noop} />);
 
@@ -237,11 +241,71 @@ describe('the coach panel against a 501', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    const note = await screen.findByText(/isn't connected yet/);
-    expect(note.textContent).toContain("hasn't cost you anything");
+    expect(await screen.findByText('What do the raw figures on the fact sheet say?')).toBeTruthy();
     expect(screen.getByText('How do we check the revenue total?')).toBeTruthy();
     // The budget is the server's; nothing decremented it here.
     expect(screen.queryByText(/Coach budget spent/)).toBeNull();
+  });
+
+  it('reports a 503 as free, and adds §13.4\'s second sentence at three failures', async () => {
+    const failing = (consecutiveFailures: number) =>
+      recordingApi((call) => {
+        if (call.path.endsWith('/documents')) return { status: 200, body: documents() };
+        if (call.path.endsWith('/flags')) return { status: 200, body: { flags: [] } };
+        if (call.path.endsWith('/coach') && call.method === 'GET') return { status: 200, body: { messages: [] } };
+        if (call.path.endsWith('/coach')) {
+          return {
+            status: 503,
+            body: {
+              error: { code: 'coach_unavailable', message: "The coach didn't answer that one.", consecutiveFailures },
+            },
+          };
+        }
+        return { status: 404, body: { error: { code: 'not_found', message: 'no' } } };
+      });
+
+    const first = failing(1);
+    const { unmount } = render(<Drill api={first.api} state={trioState()} onChanged={noop} />);
+    await screen.findByText('Coach');
+    fireEvent.change(screen.getByPlaceholderText('Ask about method, not answers'), { target: { value: 'Anything' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const note = await screen.findByText(/didn't answer that one/);
+    expect(note.textContent).toContain("it hasn't cost you a message. Try again.");
+    expect(note.textContent).not.toContain('carry on without it');
+    unmount();
+
+    const third = failing(3);
+    render(<Drill api={third.api} state={trioState()} onChanged={noop} />);
+    await screen.findByText('Coach');
+    fireEvent.change(screen.getByPlaceholderText('Ask about method, not answers'), { target: { value: 'Anything' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const persistent = await screen.findByText(/carry on without it/);
+    expect(persistent.textContent).toContain('the checking is yours either way.');
+  });
+
+  it('restores the conversation the round already has', async () => {
+    const { api } = recordingApi((call) => {
+      if (call.path.endsWith('/documents')) return { status: 200, body: documents() };
+      if (call.path.endsWith('/flags')) return { status: 200, body: { flags: [] } };
+      if (call.path.endsWith('/coach') && call.method === 'GET') {
+        return {
+          status: 200,
+          body: {
+            messages: [
+              { id: 'm1', role: 'trio', body: 'Where should we start?', failed: false, createdAt: 1 },
+              { id: 'm2', role: 'coach', body: 'One claim at a time.', failed: false, createdAt: 2 },
+            ],
+          },
+        };
+      }
+      return { status: 404, body: { error: { code: 'not_found', message: 'no' } } };
+    });
+
+    render(<Drill api={api} state={trioState()} onChanged={noop} />);
+    expect(await screen.findByText('Where should we start?')).toBeTruthy();
+    expect(screen.getByText('One claim at a time.')).toBeTruthy();
   });
 });
 

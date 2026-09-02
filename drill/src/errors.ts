@@ -17,13 +17,16 @@ export type ErrorCode =
   | 'no_scenarios'
   | 'already_submitted'
   | 'round_not_started'
-  | 'flags_missing_evidence';
+  | 'flags_missing_evidence'
+  | 'coach_busy'
+  | 'coach_budget_spent'
+  | 'coach_unavailable';
 
 export interface DrillError {
   readonly code: ErrorCode;
   readonly message: string;
   /** The status §10 gives for this condition. */
-  readonly status: 401 | 403 | 404 | 409 | 422;
+  readonly status: 401 | 403 | 404 | 409 | 422 | 429 | 503;
   /**
    * Flags the caller must fix before the request can succeed. Present only on
    * flags_missing_evidence, so the device can highlight exactly which rows are

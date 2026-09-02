@@ -106,6 +106,14 @@ export interface CoachReply {
   remaining: number;
 }
 
+export interface CoachMessage {
+  id: string;
+  role: 'trio' | 'coach';
+  body: string;
+  failed: boolean;
+  createdAt: number;
+}
+
 /* -- client ---------------------------------------------------------------- */
 
 export class Api extends HttpClient {
@@ -164,8 +172,15 @@ export class Api extends HttpClient {
     return this.request('POST', `/trios/${trioId}/submit`);
   }
 
-  /** Phase 8 implements this; until then it answers 501 and the panel says so. */
+  /**
+   * §13. A 503 means the coach did not answer and the budget is untouched; its body
+   * carries consecutiveFailures so the panel knows when to add §13.4's second sentence.
+   */
   coach(trioId: string, body: string): Promise<CoachReply> {
     return this.request('POST', `/trios/${trioId}/coach`, { body });
+  }
+
+  coachTranscript(trioId: string): Promise<{ messages: CoachMessage[] }> {
+    return this.request('GET', `/trios/${trioId}/coach`);
   }
 }

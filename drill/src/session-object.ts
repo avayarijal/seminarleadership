@@ -5,6 +5,7 @@ import { newId, newPresenterKey, newResumeCode, newSigningSecret } from './ids';
 import { mintToken, verifyToken } from './tokens';
 import type { Flag, FlagRow, FlagSource, MemoSpan, Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
 import { getScenario, scenarioName as lookupScenarioName } from './content';
+import { askCoach, type CoachTurn } from './coach';
 import type { Block, Paragraph } from './content/types';
 
 /* -- Method inputs and outputs -------------------------------------------- */
@@ -123,10 +124,23 @@ export interface TrioState {
 }
 
 /** §10.3 GET /trios/:id/documents. Three fields, and nothing that could carry an answer. */
+export interface CoachTranscriptEntry {
+  id: string;
+  role: 'trio' | 'coach';
+  body: string;
+  failed: boolean;
+  createdAt: number;
+}
+
 export interface TrioDocuments {
   documentA: Block[];
   documentB: Paragraph[];
   instructions: string;
+}
+
+export interface CoachResult {
+  reply: string;
+  remaining: number;
 }
 
 export interface FlagList {
@@ -203,6 +217,9 @@ const timingSafeEqual = (a: string, b: string): boolean => {
  * is safe to call twice and returns a typed Result rather than throwing.
  */
 export class SessionObject extends DurableObject<Env> {
+  /** Trio rounds with a coach call in flight; see coach() on why. */
+  private readonly coachInFlight = new Set<string>();
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
@@ -921,6 +938,167 @@ export class SessionObject extends DurableObject<Env> {
 
     this.sql.exec('DELETE FROM flags WHERE id = ? AND trioRoundId = ?', input.flagId, round.value.id);
     return ok({ deleted: true });
+  }
+
+  /* -- the coach (§13) ------------------------------------------------------ */
+
+  /**
+   * One coach exchange.
+   *
+   * The budget is spent on the server and only on a reply that arrived (G4, G6, D12,
+   * D13). A failure of any kind — timeout, API error, empty body — costs the trio
+   * nothing, is stored as a failed attempt, and is reported as 503.
+   *
+   * Note what is NOT passed to askCoach: no scenario, no document, no claim. The
+   * conversation and the message are the whole of it (§13.1).
+   */
+  async coach(input: { trioId: string; body: string }): Promise<Result<CoachResult>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+
+    const round = this.editableRound(found.value, input.trioId);
+    if (!round.ok) return round;
+    const trioRoundId = round.value.id;
+
+    const message = input.body.trim();
+    if (message === '') return err('malformed_body', 'Ask the coach something.', 422);
+
+    // A double-tap must never spend two of four messages — the one bug that would
+    // visibly break the activity (§12). The object is single-threaded, but the fetch
+    // below yields, so a second request can arrive mid-call.
+    if (this.coachInFlight.has(trioRoundId)) {
+      return err('coach_busy', 'The coach is still answering your last message.', 409);
+    }
+
+    const remainingRow = this.sql
+      .exec('SELECT coachRemaining FROM trio_rounds WHERE id = ? LIMIT 1', trioRoundId)
+      .one();
+    if (Number(remainingRow['coachRemaining']) <= 0) {
+      return err('coach_budget_spent', "You're out of coach messages for this round.", 429);
+    }
+
+    const history = this.coachHistory(trioRoundId);
+    const now = Date.now();
+
+    this.coachInFlight.add(trioRoundId);
+    let outcome;
+    try {
+      outcome = await askCoach({
+        apiKey: this.env.GEMINI_API_KEY,
+        history,
+        message,
+      });
+    } finally {
+      this.coachInFlight.delete(trioRoundId);
+    }
+
+    if (!outcome.ok) {
+      // Stored so the transcript shows the trio did ask, and so the audit agent later
+      // sees a round where the coach was unavailable rather than unused.
+      this.sql.exec(
+        `INSERT INTO coach_messages (id, trioRoundId, role, body, failed, createdAt)
+         VALUES (?, ?, 'trio', ?, 1, ?)`,
+        newId(),
+        trioRoundId,
+        message,
+        now,
+      );
+      return err('coach_unavailable', "The coach didn't answer that one.", 503);
+    }
+
+    this.sql.exec(
+      `INSERT INTO coach_messages (id, trioRoundId, role, body, failed, createdAt)
+       VALUES (?, ?, 'trio', ?, 0, ?)`,
+      newId(),
+      trioRoundId,
+      message,
+      now,
+    );
+    this.sql.exec(
+      `INSERT INTO coach_messages (id, trioRoundId, role, body, failed, createdAt)
+       VALUES (?, ?, 'coach', ?, 0, ?)`,
+      newId(),
+      trioRoundId,
+      outcome.reply,
+      Date.now(),
+    );
+
+    // Conditional, so the count can never go below zero even if two calls raced past
+    // the guard above.
+    this.sql.exec(
+      'UPDATE trio_rounds SET coachRemaining = coachRemaining - 1 WHERE id = ? AND coachRemaining > 0',
+      trioRoundId,
+    );
+    const after = this.sql.exec('SELECT coachRemaining FROM trio_rounds WHERE id = ? LIMIT 1', trioRoundId).one();
+
+    return ok({ reply: outcome.reply, remaining: Number(after['coachRemaining']) });
+  }
+
+  /**
+   * The trio's conversation for THIS round only, failed attempts excluded: a message
+   * that got no reply would otherwise appear as an unanswered turn and skew the next
+   * one.
+   */
+  private coachHistory(trioRoundId: string): CoachTurn[] {
+    return this.sql
+      .exec(
+        `SELECT role, body FROM coach_messages
+          WHERE trioRoundId = ? AND failed = 0
+          ORDER BY createdAt ASC, rowid ASC`,
+        trioRoundId,
+      )
+      .toArray()
+      .map((row) => ({ role: String(row['role']) as CoachTurn['role'], body: String(row['body']) }));
+  }
+
+  /** Trailing failures since the last answered message, for §13.4's second sentence. */
+  async coachFailureCount(input: { trioId: string }): Promise<Result<number>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+    const round = this.readableRound(found.value, input.trioId);
+    if (!round.ok) return round;
+    return ok(this.consecutiveCoachFailures(round.value.id));
+  }
+
+  private consecutiveCoachFailures(trioRoundId: string): number {
+    const rows = this.sql
+      .exec(
+        `SELECT failed FROM coach_messages WHERE trioRoundId = ? ORDER BY createdAt DESC, rowid DESC`,
+        trioRoundId,
+      )
+      .toArray();
+    let count = 0;
+    for (const row of rows) {
+      if (Number(row['failed']) === 1) count += 1;
+      else break;
+    }
+    return count;
+  }
+
+  /** The transcript a device renders, failed attempts included so the trio sees them. */
+  async getCoachTranscript(input: { trioId: string }): Promise<Result<{ messages: CoachTranscriptEntry[] }>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+
+    const round = this.readableRound(found.value, input.trioId);
+    if (!round.ok) return round;
+
+    const messages = this.sql
+      .exec(
+        `SELECT id, role, body, failed, createdAt FROM coach_messages
+          WHERE trioRoundId = ? ORDER BY createdAt ASC, rowid ASC`,
+        round.value.id,
+      )
+      .toArray()
+      .map((row) => ({
+        id: String(row['id']),
+        role: String(row['role']) as 'trio' | 'coach',
+        body: String(row['body']),
+        failed: Number(row['failed']) === 1,
+        createdAt: Number(row['createdAt']),
+      }));
+
+    return ok({ messages });
   }
 
   /* -- documents (§10.3, G1) ------------------------------------------------ */

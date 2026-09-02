@@ -267,9 +267,10 @@ describe('unimplemented routes', () => {
       expect(Object.keys(body)).toEqual(['error']);
     }
 
+    // The coach is implemented as of Phase 8; it no longer 501s. It answers 409 here
+    // because this trio's round has not started.
     const post = await api(`/trios/${trio.trioId}/coach`, { method: 'POST', ...withToken(trio.trioToken, jsonBody({ body: 'hi' })) });
-    expect(post.status).toBe(501);
-    expect((await post.json<{ error: { message: string } }>()).error.message).toContain('Phase 8');
+    expect(post.status).not.toBe(501);
 
     // Flag routes are implemented as of Phase 2d; they are no longer 501.
     const patchFlag = await api(`/trios/${trio.trioId}/flags/abc`, { method: 'PATCH', ...auth });

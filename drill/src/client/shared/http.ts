@@ -11,12 +11,15 @@ export interface ApiErrorBody {
   code: string;
   message: string;
   flagIds?: string[];
+  /** On a coach 503: how many attempts in a row have failed (§13.4). */
+  consecutiveFailures?: number;
 }
 
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
   readonly flagIds: string[] | undefined;
+  readonly consecutiveFailures: number | undefined;
 
   constructor(status: number, body: ApiErrorBody) {
     super(body.message);
@@ -24,6 +27,7 @@ export class ApiError extends Error {
     this.code = body.code;
     this.status = status;
     this.flagIds = body.flagIds;
+    this.consecutiveFailures = body.consecutiveFailures;
   }
 }
 
