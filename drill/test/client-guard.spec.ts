@@ -16,6 +16,7 @@ const state = (over: Partial<TrioState> = {}): TrioState => ({
   resumeCode: 'QK4M',
   phase: 'lobby',
   round: 1,
+  startedAt: null,
   endsAt: null,
   scenarioId: null,
   scenarioName: null,
@@ -124,7 +125,7 @@ describe('deep links to screens this phase has not built', () => {
     expect(isBuilt('/join')).toBe(true);
     expect(isBuilt('/waiting')).toBe(true);
     expect(isBuilt('/locked')).toBe(true);
-    expect(isBuilt('/drill')).toBe(false);
+    expect(isBuilt('/drill')).toBe(true);
     expect(isBuilt('/report')).toBe(false);
     expect(isBuilt('/reveal')).toBe(false);
 

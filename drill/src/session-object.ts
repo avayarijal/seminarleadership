@@ -107,6 +107,8 @@ export interface TrioState {
   resumeCode: string;
   phase: Phase;
   round: Round;
+  /** Both ends of the round, so a device can render elapsed-versus-remaining (G5, D11). */
+  startedAt: number | null;
   endsAt: number | null;
   /** Null until the trio has a round in progress. */
   scenarioId: string | null;
@@ -980,6 +982,7 @@ export class SessionObject extends DurableObject<Env> {
       resumeCode: trio.resumeCode,
       phase: session.phase,
       round: session.round,
+      startedAt: session.startedAt,
       endsAt: session.endsAt,
       scenarioId: trioRound?.scenarioId ?? null,
       scenarioName: lookupScenarioName(trioRound?.scenarioId ?? null),

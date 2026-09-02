@@ -9,7 +9,16 @@ import type { ReactNode } from 'react';
  * they happen to be on when the phone dies — but it is not an instruction, so it sits
  * quietly beside the trio name rather than announcing itself.
  */
-export const Header = ({ trioName, resumeCode }: { trioName: string | null; resumeCode: string | null }) => (
+export const Header = ({
+  trioName,
+  resumeCode,
+  children,
+}: {
+  trioName: string | null;
+  resumeCode: string | null;
+  /** A second row inside the same sticky block — the drill's timer and coach pills. */
+  children?: ReactNode;
+}) => (
   <header
     style={{
       position: 'sticky',
@@ -51,6 +60,7 @@ export const Header = ({ trioName, resumeCode }: { trioName: string | null; resu
         </span>
       )}
     </div>
+    {children}
   </header>
 );
 

@@ -9,6 +9,8 @@ import { Join, type JoinResult } from './screens/Join';
 import { Waiting } from './screens/Waiting';
 import { Locked } from './screens/Locked';
 import { Placeholder } from './screens/Placeholder';
+import { StatusRow } from './screens/drill/StatusRow';
+import { Drill } from './screens/drill/Drill';
 
 /**
  * The participant app.
@@ -84,9 +86,22 @@ export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) =>
   const trioName = state?.name ?? null;
   const resumeCode = state?.resumeCode ?? resumeCodeHint;
 
+  /** Pulls fresh state now rather than waiting for the next poll tick. */
+  const refresh = useCallback(() => {
+    void pollerRef.current?.refresh();
+  }, []);
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Header trioName={trioName} resumeCode={resumeCode} />
+      <Header trioName={trioName} resumeCode={resumeCode}>
+        {effective === '/drill' && state && (
+          <StatusRow
+            startedAt={state.startedAt}
+            endsAt={state.endsAt}
+            coachRemaining={state.coachRemaining}
+          />
+        )}
+      </Header>
       {effective === '/join' && (
         <Join
           api={client}
@@ -95,6 +110,7 @@ export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) =>
         />
       )}
       {effective === '/waiting' && <Waiting trioName={trioName ?? ''} />}
+      {effective === '/drill' && state && <Drill api={client} state={state} onChanged={refresh} />}
       {effective === '/locked' && state && (
         <Locked
           trioName={trioName ?? ''}
