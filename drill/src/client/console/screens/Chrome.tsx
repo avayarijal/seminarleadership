@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { CHROME } from '../copy';
 
 /**
  * The console's shell.
@@ -28,7 +29,7 @@ export const Header = () => (
         gap: 'var(--space-3)',
       }}
     >
-      <span style={{ fontFamily: 'var(--font-heading)', fontSize: '16px' }}>Verification Drill</span>
+      <span style={{ fontFamily: 'var(--font-heading)', fontSize: '16px' }}>{CHROME.productName}</span>
       <span
         style={{
           fontSize: '11px',
@@ -39,7 +40,7 @@ export const Header = () => (
           padding: '3px 10px',
         }}
       >
-        Presenter console
+        {CHROME.roleBadge}
       </span>
     </div>
   </header>
@@ -64,7 +65,7 @@ export const Column = ({ children, centred = false }: { children: ReactNode; cen
 
 export const Refusal = ({ children }: { children: ReactNode }) => (
   <Column centred>
-    <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '30px', margin: 0 }}>Console unavailable</h2>
+    <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '30px', margin: 0 }}>{CHROME.unavailableHeading}</h2>
     <p style={{ margin: 0, opacity: 0.72, maxWidth: '44ch' }}>{children}</p>
   </Column>
 );

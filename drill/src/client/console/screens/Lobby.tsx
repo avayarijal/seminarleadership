@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { PresenterState } from '../lib/api';
 import { Column } from './Chrome';
+import { LOBBY } from '../copy';
+import { REHEARSAL, SEMINAR, type RoundPreset } from '../lib/presets';
 
 /**
  * /console/lobby — the screen the room looks at before anything starts.
@@ -36,11 +38,18 @@ export const Lobby = ({
 
   const noTrios = state.expectedTrioCount === 0;
 
+  /** Both lengths in one PATCH; the fields follow from the response. */
+  const applyPreset = (preset: RoundPreset): void => {
+    setOne(String(preset.round1Seconds));
+    setTwo(String(preset.round2Seconds));
+    onDurationsChange({ round1Seconds: preset.round1Seconds, round2Seconds: preset.round2Seconds });
+  };
+
   return (
     <Column>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '30px', margin: 0 }}>Lobby</h2>
-        <p style={{ margin: 0, opacity: 0.72 }}>Trios join from their own device. Start when the room is in.</p>
+        <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '30px', margin: 0 }}>{LOBBY.heading}</h2>
+        <p style={{ margin: 0, opacity: 0.72 }}>{LOBBY.subheading}</p>
       </div>
 
       <div
@@ -56,7 +65,7 @@ export const Lobby = ({
         }}
       >
         <div style={{ fontSize: '13px', letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.7 }}>
-          Join code
+          {LOBBY.joinCodeLabel}
         </div>
         <div
           data-join-code
@@ -69,14 +78,14 @@ export const Lobby = ({
         >
           {state.joinCode}
         </div>
-        <div style={{ fontSize: '14px', opacity: 0.7 }}>Scan the QR code, or type this on the join screen.</div>
+        <div style={{ fontSize: '14px', opacity: 0.7 }}>{LOBBY.joinCodeHelp}</div>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-2)' }}>
         <span style={{ fontFamily: 'var(--font-heading)', fontSize: '64px', lineHeight: 1 }}>
           {state.expectedTrioCount}
         </span>
-        <span style={{ fontSize: '18px', opacity: 0.72 }}>trios in</span>
+        <span style={{ fontSize: '18px', opacity: 0.72 }}>{LOBBY.triosIn}</span>
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
@@ -88,10 +97,35 @@ export const Lobby = ({
       </div>
 
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxWidth: '420px' }}>
-        <div style={{ fontWeight: 600, fontSize: '14px' }}>Round length</div>
+        <div style={{ fontWeight: 600, fontSize: '14px' }}>{LOBBY.roundLengthHeading}</div>
+
+        {/* One press for a rehearsal clock, as the prototype's demo/real toggle gave.
+            Presets only fill the fields below, which stay the source of truth. */}
+        <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: '12.5px', opacity: 0.6 }}>{LOBBY.presetsLabel}</span>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ padding: '4px 12px', fontSize: '12.5px' }}
+            disabled={busy}
+            onClick={() => applyPreset(REHEARSAL)}
+          >
+            {LOBBY.rehearsalPreset}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ padding: '4px 12px', fontSize: '12.5px' }}
+            disabled={busy}
+            onClick={() => applyPreset(SEMINAR)}
+          >
+            {LOBBY.seminarPreset}
+          </button>
+        </div>
+
         <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="vd-r1">Round 1 (seconds)</label>
+            <label htmlFor="vd-r1">{LOBBY.round1Label}</label>
             <input
               className="input"
               id="vd-r1"
@@ -107,7 +141,7 @@ export const Lobby = ({
             />
           </div>
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="vd-r2">Round 2 (seconds)</label>
+            <label htmlFor="vd-r2">{LOBBY.round2Label}</label>
             <input
               className="input"
               id="vd-r2"
@@ -124,7 +158,7 @@ export const Lobby = ({
           </div>
         </div>
         <p style={{ margin: 0, fontSize: '12.5px', opacity: 0.6 }}>
-          Editable in the lobby only. Once a round starts, the clock is fixed.
+          {LOBBY.roundLengthNote}
         </p>
       </div>
 
@@ -141,10 +175,10 @@ export const Lobby = ({
         disabled={busy || noTrios}
         onClick={onStart}
       >
-        Start round
+        {LOBBY.start}
       </button>
       {noTrios && (
-        <p style={{ margin: 0, fontSize: '12.5px', opacity: 0.6 }}>Waiting for the first trio to join.</p>
+        <p style={{ margin: 0, fontSize: '12.5px', opacity: 0.6 }}>{LOBBY.waitingForFirstTrio}</p>
       )}
     </Column>
   );

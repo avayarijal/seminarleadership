@@ -6,6 +6,7 @@ import { Header, Refusal } from './screens/Chrome';
 import { Lobby } from './screens/Lobby';
 import { Live } from './screens/Live';
 import { Chart } from './screens/Chart';
+import { AUTH, CHART } from './copy';
 
 /**
  * The presenter console.
@@ -43,9 +44,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
   useEffect(() => {
     if (!credentials) {
       setAuthorised(false);
-      setRefusal(
-        'This console URL is incomplete. It should look like /console?s=<sessionId>&k=<presenterKey> — the link saved when the session was created.',
-      );
+      setRefusal(AUTH.urlIncomplete);
       return;
     }
 
@@ -63,9 +62,9 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
         setRefusal(
           caught instanceof ApiError
             ? caught.status === 403
-              ? 'That presenter key is not right for this session. Check the link saved when the session was created — the key is shown once and cannot be recovered.'
+              ? AUTH.wrongKey
               : caught.message
-            : 'Could not reach the server.',
+            : AUTH.unreachable,
         );
       });
     return () => {
@@ -101,7 +100,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
         await action();
         refresh();
       } catch (caught) {
-        setError(caught instanceof ApiError ? caught.message : 'Could not reach the server.');
+        setError(caught instanceof ApiError ? caught.message : AUTH.unreachable);
       } finally {
         setBusy(false);
       }
@@ -123,7 +122,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
       <Header />
 
       {!state && (
-        <Refusal>Connecting to the session…</Refusal>
+        <Refusal>{AUTH.connecting}</Refusal>
       )}
 
       {state && view === 'lobby' && (
@@ -158,7 +157,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
       {state && state.phase === 'released' && (
         <div style={{ maxWidth: '860px', margin: '0 auto var(--space-6)', padding: '0 var(--space-4)' }}>
           <button type="button" className="btn btn-secondary" onClick={() => setView(view === 'chart' ? 'live' : 'chart')}>
-            {view === 'chart' ? 'Back to the round' : 'What the room caught'}
+            {view === 'chart' ? CHART.back : CHART.open}
           </button>
         </div>
       )}

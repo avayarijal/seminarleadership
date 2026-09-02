@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { App } from '../../src/client/console/App';
 import { ConsoleApi, type PresenterState } from '../../src/client/console/lib/api';
 import { allTriosIn, credentialsFromUrl, formatRemaining, isUrgent } from '../../src/client/console/lib/entry';
+import { REHEARSAL, SEMINAR } from '../../src/client/console/lib/presets';
 
 const presenter = (over: Partial<PresenterState> = {}): PresenterState => ({
   joinCode: 'QMRT4',
@@ -181,6 +182,66 @@ describe('the console countdown (G5)', () => {
     act(() => void vi.advanceTimersByTime(250));
     expect(screen.getByText('1:00')).toBeTruthy();
     expect(document.querySelector('[data-urgent="true"]')).toBeTruthy();
+  });
+});
+
+describe('the round-length presets (follow-up 1)', () => {
+  it('PATCHes both lengths in one call and fills the fields', async () => {
+    const calls: Call[] = [];
+    const api = new ConsoleApi({
+      fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const call: Call = {
+          method: init?.method ?? 'GET',
+          path: String(input),
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        };
+        calls.push(call);
+        if (call.path.endsWith('/presenter-token')) {
+          return new Response(JSON.stringify({ presenterToken: 'tok.sig' }), { status: 200 });
+        }
+        if (call.method === 'PATCH') {
+          const patched = call.body as { round1Seconds: number; round2Seconds: number };
+          return new Response(JSON.stringify({ sessionId: 'abc123', phase: 'lobby', round: 1, ...patched }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify(presenter({ expectedTrioCount: 1, trioNames: ['Table 4'] })), {
+          status: 200,
+        });
+      }) as unknown as typeof fetch,
+    });
+
+    render(<App api={api} search={SEARCH} />);
+    await screen.findByText('Lobby');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rehearsal — 90s and 60s' }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
+
+    const patch = calls.filter((call) => call.method === 'PATCH');
+    expect(patch).toHaveLength(1);
+    expect(patch[0]?.body).toEqual({ round1Seconds: 90, round2Seconds: 60 });
+    expect((screen.getByLabelText('Round 1 (seconds)') as HTMLInputElement).value).toBe('90');
+    expect((screen.getByLabelText('Round 2 (seconds)') as HTMLInputElement).value).toBe('60');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seminar — 8:00 and 6:00' }));
+    await waitFor(() => expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(2));
+    expect(calls.filter((call) => call.method === 'PATCH')[1]?.body).toEqual({
+      round1Seconds: 480,
+      round2Seconds: 360,
+    });
+  });
+
+  it('offers presets only on the lobby, where lengths are editable', async () => {
+    mounted(presenter({ phase: 'live', submittedCount: 0, expectedTrioCount: 3, endsAt: Date.now() + 300_000 }));
+
+    await screen.findByText(/of 3 submitted/);
+    expect(screen.queryByRole('button', { name: 'Rehearsal — 90s and 60s' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Seminar — 8:00 and 6:00' })).toBeNull();
+  });
+
+  it('labels the seminar preset in minutes, as the run sheet reads', () => {
+    expect(SEMINAR).toEqual({ round1Seconds: 480, round2Seconds: 360 });
+    expect(REHEARSAL).toEqual({ round1Seconds: 90, round2Seconds: 60 });
   });
 });
 

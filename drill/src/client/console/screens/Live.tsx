@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PresenterState } from '../lib/api';
 import { allTriosIn, formatRemaining, isUrgent } from '../lib/entry';
 import { Column } from './Chrome';
+import { LIVE } from '../copy';
 
 /**
  * /console/live — one screen for the running round, the all-submitted state, and the
@@ -40,7 +41,7 @@ export const Live = ({
 
   return (
     <Column centred>
-      <span className="tag tag-neutral">Projection-safe — no answers on this screen</span>
+      <span className="tag tag-neutral">{LIVE.projectionSafe}</span>
 
       {!everyoneIn && (
         <>
@@ -57,7 +58,7 @@ export const Live = ({
             >
               {formatRemaining(state.endsAt, now)}
             </div>
-            <span style={{ fontSize: '13px', opacity: 0.6 }}>Round {state.round}</span>
+            <span style={{ fontSize: '13px', opacity: 0.6 }}>{LIVE.round(state.round)}</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-2)' }}>
@@ -65,7 +66,7 @@ export const Live = ({
               <strong style={{ fontFamily: 'var(--font-heading)', fontSize: '30px' }}>
                 {state.submittedCount}
               </strong>{' '}
-              of {state.expectedTrioCount} submitted
+              {LIVE.submittedOf(state.expectedTrioCount)}
             </div>
             <div
               style={{
@@ -89,7 +90,7 @@ export const Live = ({
           </div>
 
           <p style={{ margin: 0, fontSize: '13px', opacity: 0.55, maxWidth: '40ch' }}>
-            Reports are held until every trio is in, then released from this console.
+            {LIVE.reportsHeld}
           </p>
         </>
       )}
@@ -97,10 +98,10 @@ export const Live = ({
       {everyoneIn && !released && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-4)' }}>
           <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '34px', margin: 0 }}>
-            All {state.expectedTrioCount} {state.expectedTrioCount === 1 ? 'trio is' : 'trios are'} in.
+            {LIVE.allIn(state.expectedTrioCount)}
           </h2>
           <p style={{ margin: 0, opacity: 0.72 }}>
-            Audit reports are ready and held. Release them to every trio at once.
+            {LIVE.reportsReady}
           </p>
           <button
             type="button"
@@ -109,7 +110,7 @@ export const Live = ({
             disabled={busy}
             onClick={onRelease}
           >
-            Release reports
+            {LIVE.release}
           </button>
         </div>
       )}
@@ -117,12 +118,12 @@ export const Live = ({
       {released && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-4)' }}>
           <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '34px', margin: 0 }}>
-            Round {state.round} reports released.
+            {LIVE.released(state.round)}
           </h2>
           {state.round === 1 ? (
             <>
               <p style={{ margin: 0, opacity: 0.72, maxWidth: '44ch' }}>
-                Every trio is reading its own report. Start round 2 when the debrief is done.
+                {LIVE.betweenRounds}
               </p>
               <button
                 type="button"
@@ -131,13 +132,13 @@ export const Live = ({
                 disabled={busy}
                 onClick={onNextRound}
               >
-                Start round 2
+                {LIVE.startRound2}
               </button>
             </>
           ) : (
             // §9: a session is finished when it is released with round 2.
             <p style={{ margin: 0, opacity: 0.72, maxWidth: '44ch' }}>
-              That is the session. Both rounds are released and every trio has its reports.
+              {LIVE.sessionOver}
             </p>
           )}
         </div>
