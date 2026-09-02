@@ -6,8 +6,25 @@
  * document or a claim, and no parameter through which one could be passed (§13.1).
  */
 import { COACH_SYSTEM_PROMPT } from './coach-prompt';
+import { SHARED_INSTRUCTIONS } from './content/instructions';
 
 export { COACH_SYSTEM_PROMPT };
+
+/**
+ * The drill instructions go with the system prompt (§13.1).
+ *
+ * They are the rules of the exercise — evidence required for every flag, not everything
+ * suspicious is wrong, flags without evidence count against you — and a trio asking what
+ * the rules are should get an answer rather than a deflection. They are the same text for
+ * all four scenarios and contain no document content, so §13.1's structural constraint is
+ * untouched: this tells the coach what the exercise is, not what the memo says.
+ *
+ * Labelled, because the coach did not write them and should not answer as though it did.
+ */
+export const INSTRUCTIONS_LABEL =
+  'The text below is the drill instructions shown to the participants — the rules of the exercise as they were given to them, not your words. Answer questions about these rules directly and plainly.';
+
+export const coachInstructionsBlock = (): string => `${INSTRUCTIONS_LABEL}\n\n${SHARED_INSTRUCTIONS}`;
 
 /**
  * Chosen by testing against this account's key rather than from memory, on 3 September
@@ -54,7 +71,9 @@ export interface CoachRequest {
  * wire, which is the guarantee this phase rests on.
  */
 export const buildCoachRequestBody = (history: readonly CoachTurn[], message: string): unknown => ({
-  systemInstruction: { parts: [{ text: COACH_SYSTEM_PROMPT }] },
+  systemInstruction: {
+    parts: [{ text: COACH_SYSTEM_PROMPT }, { text: coachInstructionsBlock() }],
+  },
   contents: [
     ...history.map((turn) => ({
       role: turn.role === 'trio' ? 'user' : 'model',

@@ -601,10 +601,18 @@ receive a round-2 TrioRound.
 
 ## 10. API contract
 
-All responses JSON. Errors return `{error: {code, message}}`, with one exception:
-`flags_missing_evidence` additionally carries `flagIds`, naming the flags that blocked the submit,
-so the client can highlight them. The shape is `{error: {code, message, flagIds?}}` and `flagIds`
-appears on no other code.
+All responses JSON. Errors return `{error: {code, message}}`, with two exceptions, each carrying one
+extra field:
+
+| Code | Extra field | What it is for |
+|---|---|---|
+| `flags_missing_evidence` | `flagIds` | The flags that blocked the submit, so the client can highlight them |
+| `coach_unavailable` | `consecutiveFailures` | Attempts in a row that have failed, so the device knows when to add §13.4's second sentence |
+
+The full shape is `{error: {code, message, flagIds?, consecutiveFailures?}}`, and neither field
+appears on any other code. Both exist for the same reason: the server already knows the answer, and
+having the client recompute it would be accounting the device can get wrong — the same objection D12
+makes to a client-side coach budget.
 
 Two error codes may share a status. `round_not_started` and `already_submitted` are both 409; the
 code, not the status, tells the client which screen to show.
@@ -669,7 +677,8 @@ All operate on the trio's **current round**.
 | PATCH | `/trios/:id/flags/:flagId` | `{claim?, evidence?}` | `{flag}` | 422, 409 submitted |
 | DELETE | `/trios/:id/flags/:flagId` | — | `204` | 409 submitted |
 | POST | `/trios/:id/submit` | — | `{submittedAt, submittedBy:'trio'}` | 409 already submitted, 409 not live, 422 `flags_missing_evidence` — see §10.4 |
-| POST | `/trios/:id/coach` | `{body}` | `{reply, remaining}` | 429 budget spent, 503 unavailable, 409 submitted |
+| GET | `/trios/:id/coach` | — | `{messages: [{id, role, body, failed, createdAt}]}` | 401, 409 round not started |
+| POST | `/trios/:id/coach` | `{body}` | `{reply, remaining}` | 429 budget spent, 503 unavailable, 409 submitted, 409 `coach_busy` |
 | GET | `/trios/:id/report?round=1\|2` | — | `AuditReport` | 403 before release, 202 if generating |
 | GET | `/trios/:id/reveal?round=1\|2` | — | `{annotatedMemo, claims[], correctedMemo, closingLine}` | 403 before release |
 
@@ -689,6 +698,17 @@ flag and learn from the report why it scored nothing.
 place where an earlier version of this document contradicted itself.
 
 A 503 from the coach does not decrement the budget (D13, G6).
+
+**`GET /trios/:id/coach`** returns that trio's conversation for the current round, failed attempts
+included so the trio can see them. It is read-gated like flags (§8.4): available once the round
+exists, and still available after submission, because the transcript has to survive a reload or a
+resume on another device. Losing the conversation on a refresh would cost a trio messages it had
+already spent.
+
+**`409 coach_busy`** answers a second coach call made while one is still in flight. G4's concern is
+exact: *a double-tap silently spending two of four messages is the one bug that would visibly break
+the activity.* The Durable Object is single-threaded, but the call to the model yields, so a second
+request can arrive mid-call; it is refused rather than queued.
 
 `report` and `reveal` for round 1 remain accessible during round 2 (G9 concerns round 2's answers,
 not round 1's).
@@ -840,8 +860,20 @@ participant with a running clock. *"Just remind me what the fact sheet says abou
 kind of request a model under conversational pressure sometimes grants. Withholding the documents
 converts a promise into a property of the system.
 
-The coach receives: the drill instructions, the method framing below, and that trio's conversation
-history **for the current round only**.
+The coach receives exactly three things: the system prompt below, the drill instructions given to the
+participants, and that trio's conversation **for the current round only**.
+
+The drill instructions travel because they are the rules of the exercise — evidence required for
+every flag, not everything suspicious is wrong, flags without evidence count against you — and a
+trio asking what the rules are should get an answer rather than a deflection. They are the same text
+for all four scenarios and contain no document content, so they do not weaken the constraint above:
+they tell the coach what the exercise is, not what the memo says. They are labelled as the
+participants' rules, so the coach does not answer as though it wrote them.
+
+**Failed exchanges are stored and shown to the trio, but withheld from the model.** A message that
+got no reply would otherwise reach the model as an unanswered turn and skew the next exchange. The
+trio sees them because they are part of what happened; the model does not because they are not part
+of the conversation.
 
 ### 13.2 System prompt
 

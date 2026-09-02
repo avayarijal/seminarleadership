@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import type { SessionObject } from '../src/session-object';
-import { COACH_MODEL, COACH_SYSTEM_PROMPT, COACH_TIMEOUT_MS, askCoach, buildCoachRequestBody } from '../src/coach';
+import {
+  COACH_MODEL,
+  COACH_SYSTEM_PROMPT,
+  COACH_TIMEOUT_MS,
+  INSTRUCTIONS_LABEL,
+  askCoach,
+  buildCoachRequestBody,
+} from '../src/coach';
+import { SHARED_INSTRUCTIONS } from '../src/content/instructions';
 import { getScenario, scenarioIds } from '../src/content';
 import type { Block } from '../src/content/types';
 
@@ -107,6 +115,11 @@ describe('§13.1 — the coach never receives the documents', () => {
       // Not even which scenario it is.
       expect(captured.body).not.toContain(scenarioId);
       expect(captured.body).not.toContain(getScenario(scenarioId)!.name);
+
+      // The rules of the exercise DO travel, and are the same for every scenario, so a
+      // future change cannot quietly drop them (§13.1).
+      const parsed = JSON.parse(captured.body) as { systemInstruction: { parts: Array<{ text: string }> } };
+      expect(parsed.systemInstruction.parts[1]!.text).toContain(SHARED_INSTRUCTIONS);
     });
   }
 
@@ -121,8 +134,22 @@ describe('§13.1 — the coach never receives the documents', () => {
     };
 
     expect(Object.keys(parsed).sort()).toEqual(['contents', 'generationConfig', 'systemInstruction']);
+    expect(parsed.systemInstruction.parts).toHaveLength(2);
     expect(parsed.systemInstruction.parts[0]!.text).toBe(COACH_SYSTEM_PROMPT);
     expect(parsed.contents).toEqual([{ role: 'user', parts: [{ text: 'Where should we start?' }] }]);
+  });
+
+  it('labels the instructions as the participants\' rules, not the coach\'s own words', async () => {
+    const session = await liveSession('korimako');
+    const captured = await captureRequest(session.sessionId, session.trioId, 'What are the rules again?');
+
+    const parsed = JSON.parse(captured.body) as { systemInstruction: { parts: Array<{ text: string }> } };
+    const block = parsed.systemInstruction.parts[1]!.text;
+
+    expect(block).toContain(INSTRUCTIONS_LABEL);
+    expect(block).toContain('not everything suspicious is wrong');
+    expect(block).toContain('Flags without evidence count against you');
+    expect(block.indexOf(INSTRUCTIONS_LABEL)).toBeLessThan(block.indexOf(SHARED_INSTRUCTIONS));
   });
 
   it('carries the conversation forward, and only this round\'s', async () => {
