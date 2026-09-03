@@ -72,7 +72,7 @@ export const kereru: Scenario = {
       quotedText: "combined revenue now stands at $2.4 million across the three service lines",
       status: 'ERROR',
       errorType: "arithmetic_error",
-      groundTruth: "980,000 + 710,000 + 410,000 = $2,100,000, not $2.4 million. The 46.7% share beside it is correct against the true total.",
+      groundTruth: "980,000 + 710,000 + 410,000 = $2,100,000, not $2.4 million. The 46.7% share in the same sentence is correct — against the true total, not the one stated. One figure here is wrong and the one beside it is right, and the only way to tell them apart was to add the three lines up.",
       memoSpan: { para: 0, sentence: 1 },
       matchHints: ["$2.4 million", "2.4m", "revenue total", "2,100,000", "46.7%"],
       difficulty: "easy",

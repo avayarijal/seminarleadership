@@ -185,7 +185,14 @@ describe('the console countdown (G5)', () => {
     vi.setSystemTime(startedAt);
 
     mounted(presenter({ phase: 'live', startedAt, endsAt, submittedCount: 0, expectedTrioCount: 3 }));
-    await vi.waitFor(() => expect(screen.getByText('8:00')).toBeTruthy());
+
+    // Wait on something that does not move: vi.waitFor advances fake timers, so the
+    // clock can legitimately tick between mounting and asserting.
+    await vi.waitFor(() => expect(screen.getByText(/of 3 submitted/)).toBeTruthy());
+
+    // The property under test is that the rendered clock IS a view of endsAt — so it
+    // must equal what the pure function says for the time that is actually on the clock.
+    expect(screen.getByText(formatRemaining(endsAt, Date.now()))).toBeTruthy();
     expect(document.querySelector('[data-urgent="true"]')).toBeNull();
 
     vi.setSystemTime(endsAt - 60_000);

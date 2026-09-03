@@ -120,7 +120,7 @@ export const rimu: Scenario = {
       quotedText: "a release rate of over 95%",
       status: 'ERROR',
       errorType: "derived_figure_error",
-      groundTruth: "559 ÷ 611 = 91.5%. Both raw figures in the same sentence are correct, which creates false confidence in the percentage.",
+      groundTruth: "559 ÷ 611 = 91.5%, not over 95%. The 559 released and the 52 cancelled in the same sentence are both correct, and they add to the 611 blocked. The raw figures are right and the percentage drawn from them is wrong, which is exactly what makes it convincing.",
       memoSpan: { para: 2, sentence: 2 },
       matchHints: ["95%", "release rate", "91.5%"],
       difficulty: "medium",

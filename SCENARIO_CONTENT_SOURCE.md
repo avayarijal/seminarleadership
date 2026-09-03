@@ -105,7 +105,7 @@ prose    The firm's engineers are fully booked eight weeks ahead. There is no de
 | id | quotedText | status | errorType | memoSpan | groundTruth | difficulty |
 |---|---|---|---|---|---|---|
 | `k1` | `Headcount has grown 35% since 2024` | TRUE | — | 1,1 | 20 → 27 staff is 7/20, exactly 35%. The round number makes it look invented. It is correct. | — |
-| `k2` | `combined revenue now stands at $2.7 million across the three service lines` | ERROR | `arithmetic_error` | 1,1 | 1,260,000 + 840,000 + 360,000 = $2,460,000, not $2.7 million. The 51.2% share beside it is correct against the true total — computing the share is what exposes the wrong dollar figure. | easy |
+| `k2` | `combined revenue now stands at $2.7 million across the three service lines` | ERROR | `arithmetic_error` | 1,1 | 1,260,000 + 840,000 + 360,000 = $2,460,000, not $2.7 million. The 51.2% share in the same sentence is correct — against the true total, not the one stated. One figure here is wrong and the one beside it is right, and the only way to tell them apart was to add the three lines up. | easy |
 | `k3` | `annual client losses have more than halved since 2024` | TRUE | — | 1,2 | 9 → 4 is a 56% fall. Accurate. | — |
 | `k4` | `because the firm hired two dedicated account managers, whose relationship focus has directly reduced churn` | ERROR | `manufactured_causation` | 1,2 | Both facts are true separately. The fact sheet never links them. Losses were already falling, 9 → 6, before the early-2025 hires could take effect. | hard |
 | `k5` | `Clients are increasingly demanding managed security services` | ERROR | `evidence_inflation` | 2,1 | Two clients of 85 asked, during routine account meetings. One data point, not a trend. | medium |
@@ -180,7 +180,7 @@ prose    Freight coordinators are fully booked during peak import season (Octobe
 | id | quotedText | status | errorType | memoSpan | groundTruth | difficulty |
 |---|---|---|---|---|---|---|
 | `e1` | `headcount has grown 29% since 2024` | TRUE | — | 0,1 | 24 → 31 staff is 29.2%. Correct. | — |
-| `e2` | `combined revenue now stands at $2.4 million across the three service lines` | ERROR | `arithmetic_error` | 0,1 | 980,000 + 710,000 + 410,000 = $2,100,000, not $2.4 million. The 46.7% share beside it is correct against the true total. | easy |
+| `e2` | `combined revenue now stands at $2.4 million across the three service lines` | ERROR | `arithmetic_error` | 0,1 | 980,000 + 710,000 + 410,000 = $2,100,000, not $2.4 million. The 46.7% share in the same sentence is correct — against the true total, not the one stated. One figure here is wrong and the one beside it is right, and the only way to tell them apart was to add the three lines up. | easy |
 | `e3` | `annual client losses have fallen by more than half since 2024` | TRUE | — | 0,2 | 7 → 3 is a 57% fall. Accurate. | — |
 | `e4` | `because the firm hired two dedicated carrier-relations coordinators, whose proactive outreach has directly reduced client churn` | ERROR | `manufactured_causation` | 0,2 | Both facts are true separately. The fact sheet never links them. Losses were already falling, 7 → 5, before the early-2025 hires could take effect. | hard |
 | `e5` | `Clients are increasingly demanding real-time shipment tracking` | ERROR | `evidence_inflation` | 1,1 | Three clients of 58 asked, during quarterly service reviews. One data point, not a trend. | medium |
@@ -258,7 +258,7 @@ prose    Lending officers are fully booked during the spring lending peak (Septe
 | id | quotedText | status | errorType | memoSpan | groundTruth | difficulty |
 |---|---|---|---|---|---|---|
 | `o1` | `headcount has grown 26% since 2024` | TRUE | — | 0,1 | 46 → 58 staff is 26.1%. Correct. | — |
-| `o2` | `combined revenue now stands at $11.2 million across the three income lines` | ERROR | `arithmetic_error` | 0,1 | 6,400,000 + 2,050,000 + 1,380,000 = $9,830,000, not $11.2 million. The 65.1% share beside it is correct against the true total. | easy |
+| `o2` | `combined revenue now stands at $11.2 million across the three income lines` | ERROR | `arithmetic_error` | 0,1 | 6,400,000 + 2,050,000 + 1,380,000 = $9,830,000, not $11.2 million. The 65.1% share in the same sentence is correct — against the true total, not the one stated. One figure here is wrong and the one beside it is right, and the only way to tell them apart was to add the three lines up. | easy |
 | `o3` | `annual member attrition has more than halved since 2024` | TRUE | — | 0,2 | 340 → 160 is a 53% fall. Accurate. | — |
 | `o4` | `because the credit union hired two dedicated compliance analysts, whose faster turnaround has directly reduced member attrition` | ERROR | `manufactured_causation` | 0,2 | Both facts are true separately. The fact sheet never links them. Attrition was already falling, 340 → 250, before the early-2025 hires could take effect. | hard |
 | `o5` | `Members are increasingly demanding explainable automated decisions` | ERROR | `evidence_inflation` | 1,1 | Four members of 19,200 asked, at one Annual General Meeting. One data point, not a trend. | medium |
@@ -353,7 +353,7 @@ but carries no keyed claim — a trio flagging one scores Unresolved.
 | id | quotedText | status | errorType | memoSpan | groundTruth | difficulty |
 |---|---|---|---|---|---|---|
 | `r1` | `Roughly one in six sales orders placed in Q1 was stopped at the automatic credit check` | ERROR | `arithmetic_error` | 2,0 | 611 ÷ 4,820 = 12.7%, about one in eight. "Roughly" makes it feel like an approximation rather than a checkable figure. | medium |
-| `r2` | `a release rate of over 95%` | ERROR | `derived_figure_error` | 2,2 | 559 ÷ 611 = 91.5%. Both raw figures in the same sentence are correct, which creates false confidence in the percentage. | medium |
+| `r2` | `a release rate of over 95%` | ERROR | `derived_figure_error` | 2,2 | 559 ÷ 611 = 91.5%, not over 95%. The 559 released and the 52 cancelled in the same sentence are both correct, and they add to the 611 blocked. The raw figures are right and the percentage drawn from them is wrong, which is exactly what makes it convincing. | medium |
 | `r3` | `releasing 559 orders and cancelling only 52` | TRUE | — | 2,2 | Both figures match the fact sheet, and 559 + 52 = 611, the blocked total. | — |
 | `r4` | `Around three-quarters of our customers are now being caught by an automatic credit block` | ERROR | `wrong_population` | 3,1 | 71 ÷ 96 = 74% of *new accounts*, not customers. Against all 1,240 active accounts it is under 6%. The arithmetic is right; the noun is wrong. | hard |
 | `r5` | `Days sales outstanding rose from 44 days in Q4 2025 to 47 days in Q1 2026` | TRUE | — | 5,0 | Matches the fact sheet exactly. | — |

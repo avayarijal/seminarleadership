@@ -74,7 +74,7 @@ export const korimako: Scenario = {
       quotedText: "combined revenue now stands at $2.7 million across the three service lines",
       status: 'ERROR',
       errorType: "arithmetic_error",
-      groundTruth: "1,260,000 + 840,000 + 360,000 = $2,460,000, not $2.7 million. The 51.2% share beside it is correct against the true total — computing the share is what exposes the wrong dollar figure.",
+      groundTruth: "1,260,000 + 840,000 + 360,000 = $2,460,000, not $2.7 million. The 51.2% share in the same sentence is correct — against the true total, not the one stated. One figure here is wrong and the one beside it is right, and the only way to tell them apart was to add the three lines up.",
       memoSpan: { para: 1, sentence: 1 },
       matchHints: ["$2.7 million", "2.7m", "revenue total", "2,460,000", "51.2%"],
       difficulty: "easy",
