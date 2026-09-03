@@ -78,6 +78,8 @@ export interface TrioRoundRow {
   coachRemaining: number;
   submittedAt: Timestamp | null;
   submittedBy: SubmittedBy | null;
+  /** 1 between submission and the report being stored. */
+  auditOwed: SqlBool;
 }
 
 export type TrioRound = TrioRoundRow;

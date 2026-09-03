@@ -249,10 +249,24 @@ export class SessionObject extends DurableObject<Env> {
    * Audit generation runs after submit, never during it (§14.1) — a trio must not wait
    * on a model call at 0:00, and reports are held until release anyway (G3).
    *
-   * The timer path submits every outstanding trio at once, so up to nine audits can be
-   * requested within a few milliseconds. They queue here and run three at a time: enough
-   * that nine finish in about three rounds of calls, few enough that one session cannot
-   * fire nine simultaneous requests at the API and collect rate limits on the day.
+   * CONCURRENCY IS 3, AND THE DRAIN IS A SINGLE LOOP. Both were paid for.
+   *
+   * This queue fires at its worst exactly when the room is least forgiving: at 0:00 the
+   * timer auto-submits every outstanding trio at once, so nine audits are requested
+   * within a few milliseconds. An earlier version started a drain per enqueue and had
+   * each drain recurse when the queue was non-empty. With one submission that is fine.
+   * With nine it produced interleaved recursive drains that allocated until V8 gave up:
+   * a 1.4 GB heap, "Reached heap limit", and the Workers runtime crashed and restarted.
+   * The nine-trio test is what caught it.
+   *
+   * So: exactly one drain runs at a time, and it takes the queue in batches of three.
+   * Three is enough that nine reports finish in three rounds of calls, and few enough
+   * that one session cannot fire nine simultaneous requests at the API and collect rate
+   * limits in front of a class.
+   *
+   * Before raising the limit or simplifying the drain, run test/audit-flow.spec.ts's
+   * "produces a report for all nine trios submitted at once" — it asserts peak
+   * concurrency, and it is the test that found this the first time.
    */
   private readonly auditQueue: string[] = [];
   private readonly auditQueued = new Set<string>();
@@ -264,6 +278,7 @@ export class SessionObject extends DurableObject<Env> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(SCHEMA);
+      this.resumeOwedAudits();
     });
   }
 
@@ -582,6 +597,8 @@ export class SessionObject extends DurableObject<Env> {
       );
       // §14.1: the audit runs after this returns, never inside it. A trio must not wait
       // on a model call at 0:00, and reports are held until release anyway (G3).
+      // Recorded as owed first, so an eviction before the report lands is recoverable.
+      this.sql.exec('UPDATE trio_rounds SET auditOwed = 1 WHERE id = ?', trioRound.id);
       this.enqueueAudit(trioRound.id);
     }
 
@@ -985,6 +1002,20 @@ export class SessionObject extends DurableObject<Env> {
 
   /* -- the audit agent (§14.1) ---------------------------------------------- */
 
+  /**
+   * Anything submitted whose report never landed, queued again.
+   *
+   * Called once as the object is constructed. An object evicted between a submit and its
+   * report would otherwise lose that work with nothing to notice it: the trio sees a
+   * 202 forever, and only if something reads the endpoint at all.
+   */
+  private resumeOwedAudits(): void {
+    const owed = this.sql
+      .exec('SELECT id FROM trio_rounds WHERE auditOwed = 1 ORDER BY submittedAt ASC, rowid ASC')
+      .toArray();
+    for (const row of owed) this.enqueueAudit(String(row['id']));
+  }
+
   /** Adds a trio round to the audit queue unless it is already queued or reported. */
   private enqueueAudit(trioRoundId: string): void {
     if (this.auditQueued.has(trioRoundId)) return;
@@ -1112,6 +1143,7 @@ export class SessionObject extends DurableObject<Env> {
       report.degraded ? 1 : 0,
       Date.now(),
     );
+    this.sql.exec('UPDATE trio_rounds SET auditOwed = 0 WHERE id = ?', trioRoundId);
   }
 
   /**

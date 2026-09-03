@@ -48,7 +48,7 @@ const session = async (trioCount = 1) => {
 /** Replaces fetch inside the object for the duration of `body`. */
 const withModel = async <T>(
   sessionId: string,
-  respond: (init?: RequestInit) => Response,
+  respond: (init?: RequestInit) => Response | Promise<Response>,
   body: (instance: SessionObject, state: DurableObjectState) => Promise<T>,
 ): Promise<T> =>
   runInDurableObject(stub(sessionId), async (instance, state) => {
@@ -60,6 +60,18 @@ const withModel = async <T>(
       globalThis.fetch = original;
     }
   });
+
+/**
+ * Installs a model stub at test scope, before the object is touched — the constructor
+ * can start generation, so a stub installed inside runInDurableObject would be too late.
+ */
+const installModel = (respond: (init?: RequestInit) => Response | Promise<Response>): (() => void) => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => respond(init)) as typeof fetch;
+  return () => {
+    globalThis.fetch = original;
+  };
+};
 
 const reportsIn = (state: DurableObjectState) =>
   state.storage.sql.exec('SELECT * FROM audit_reports').toArray();
@@ -201,6 +213,75 @@ describe('reports are held until release (G3)', () => {
 
     expect(response.status).toBe(202);
     expect((await response.json<{ message: string }>()).message).toBe('Your report is being prepared.');
+  });
+});
+
+describe('an owed audit survives the object being lost', () => {
+  it('restarts generation when the object is constructed again', async () => {
+    const s = await session();
+    const trio = s.trios[0]!;
+    await post(`/trios/${trio.trioId}/flags`, { claim: 'the total', evidence: 'It adds to 2,460,000.', source: 'typed' }, trio.trioToken);
+
+    // The model never answers, so generation is still in flight when the object dies —
+    // the eviction this guards against. A fast failure would have written a degraded
+    // report before the abort landed.
+    const hang = installModel(() => new Promise<Response>(() => {}));
+    try {
+      await runInDurableObject(stub(s.sessionId), async (instance) => {
+        await instance.submitTrioRound({ trioId: trio.trioId, by: 'trio' });
+      });
+    } finally {
+      hang();
+    }
+
+    // The owed marker is committed by the submit that set it — a separate read proves
+    // it, and is why an abort after this point is recoverable.
+    await runInDurableObject(stub(s.sessionId), async (_instance, state) => {
+      expect(Number(state.storage.sql.exec('SELECT auditOwed FROM trio_rounds').one()['auditOwed'])).toBe(1);
+    });
+    expect(await reportRow(s.sessionId)).toHaveLength(0);
+
+    // Kill the instance. The queue lives in memory and goes with it.
+    await runInDurableObject(stub(s.sessionId), async (_instance, state) => {
+      state.abort('test: simulating eviction');
+    }).catch(() => {
+      // abort() rejects the call that requested it; that is the point of it.
+    });
+
+    // A new instance is constructed on the next access, and its constructor is what
+    // notices the owed audit — so the stub has to be in place before we touch it.
+    const restore = installModel(() => modelReply({ workedLine: 'Recovered.', flags: [] }));
+    try {
+      await runInDurableObject(stub(s.sessionId), async (instance) => {
+        await instance.awaitPendingAudits();
+      });
+    } finally {
+      restore();
+    }
+
+    const rows = await reportRow(s.sessionId);
+    expect(rows).toHaveLength(1);
+    expect(String(rows[0]!['workedLine'])).toBe('Recovered.');
+    expect(Number(rows[0]!['degraded'])).toBe(0);
+    expect(Number(rows[0]!['auditOwed'] ?? 0)).toBe(0);
+  });
+
+  it('clears the owed marker once the report is stored', async () => {
+    const s = await session();
+    const trio = s.trios[0]!;
+
+    await withModel(
+      s.sessionId,
+      () => modelReply({ workedLine: 'Done.', flags: [] }),
+      async (instance) => {
+        await instance.submitTrioRound({ trioId: trio.trioId, by: 'trio' });
+        await instance.awaitPendingAudits();
+      },
+    );
+
+    await runInDurableObject(stub(s.sessionId), async (_instance, state) => {
+      expect(Number(state.storage.sql.exec('SELECT auditOwed FROM trio_rounds').one()['auditOwed'])).toBe(0);
+    });
   });
 });
 

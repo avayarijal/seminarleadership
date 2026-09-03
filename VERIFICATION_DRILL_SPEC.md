@@ -462,7 +462,7 @@ AuditReport
   caught                [{claimId, errorType, flagId}]
   missed                [{claimId, errorType, groundTruth}]
   falseAccusations      [{flagId, claim, claimId, groundTruth}]
-  unevidenced           [{flagId, claim}]
+  unevidenced           [{flagId, claim, note?}]   # note: "Right target, wrong reasoning." (§14.1)
   unresolved            [{flagId, claim}]
   score                 int
   degraded              bool
@@ -959,8 +959,25 @@ that round's coach conversation. The audit agent is the **only** component that 
 
 Matching is by **substance, not wording**. Each error can be caught once.
 
+**The key is closed.** The audit agent never invents an error beyond the claims array, never treats a
+claim with status TRUE as an error, and never grades a flag against anything but the key. This is
+enforced in code, not by the prompt: a claim id the model returns that is not in the key is discarded
+and its flag falls to Unresolved.
+
+**The score and the Missed list are computed in code and never requested from the model.** The model
+categorises each flag into one of the four outcomes and writes the `workedLine`; that is its whole
+job. The arithmetic — +1, −1, the totals, and which errors have no caught flag against them — is
+TypeScript reading the categorised flags against the key.
+
+The reason is not tidiness. A wrong number on a projected screen, in a seminar whose argument is that
+AI arithmetic needs checking, would refute the argument in front of the room. The model is not
+allowed near it.
+
 **No half-credit** (D15). A flag naming the right claim for the wrong reason is Unevidenced, and the
-report says so: *"Right target, wrong reasoning."* The insight survives; the score stays consistent.
+report says so: *"Right target, wrong reasoning."* That sentence is the optional `note` on an
+Unevidenced entry (§8). It is set deterministically, not written by the model, and only when the trio
+actually wrote evidence — a blank evidence box is already explained by the category, and calling it
+wrong reasoning would not be true of it. The insight survives; the score stays consistent.
 Half-credit would require judging partial correctness of reasoning, which is where a language model
 is least consistent across nine trios in one sitting — and inconsistent marking on screen, in a
 seminar about trusting AI uncritically, is the worst available failure.

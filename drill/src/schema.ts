@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS trio_rounds (
   coachRemaining  INTEGER NOT NULL CHECK (coachRemaining >= 0),
   submittedAt     INTEGER,
   submittedBy     TEXT    CHECK (submittedBy IS NULL OR submittedBy IN ('trio', 'timer')),
+  -- Set when the round is submitted, cleared when its report is stored. Generation is
+  -- fire-and-forget, so an object evicted in between would otherwise lose the work
+  -- silently; on construction anything still owed is queued again.
+  auditOwed       INTEGER NOT NULL DEFAULT 0 CHECK (auditOwed IN (0, 1)),
   UNIQUE (trioId, round)
 );
 
