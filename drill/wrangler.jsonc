@@ -1,8 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "drill",
+  // The first half of the URL a room reads off a QR card, so it is named for what it is.
+  // Renaming after a deploy creates a SECOND Worker rather than moving the first.
+  "name": "verification-drill",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-22",
+
+  // Explicit, not inherited. Whether the seminar is reachable should not depend on a
+  // schema default that could change under us between now and delivery.
+  "workers_dev": true,
 
   // One Durable Object per session. SQLite storage backend — see migrations below.
   "durable_objects": {
