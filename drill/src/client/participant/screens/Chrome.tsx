@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { RealtimeStatus } from '../../shared/realtime';
 
 /**
  * The sticky header every participant screen sits under, carried over from the
@@ -12,10 +13,12 @@ import type { ReactNode } from 'react';
 export const Header = ({
   trioName,
   resumeCode,
+  connection = 'live',
   children,
 }: {
   trioName: string | null;
   resumeCode: string | null;
+  connection?: RealtimeStatus;
   /** A second row inside the same sticky block — the drill's timer and coach pills. */
   children?: ReactNode;
 }) => (
@@ -42,6 +45,7 @@ export const Header = ({
       <span style={{ fontFamily: 'var(--font-heading)', fontSize: '16px' }}>Verification Drill</span>
       <span className="tag tag-accent">Participant</span>
       <span style={{ flex: 1 }} />
+      <ConnectionNote connection={connection} />
       {trioName && <span style={{ fontSize: '13px', opacity: 0.75 }}>Trio {trioName}</span>}
       {resumeCode && (
         <span
@@ -92,3 +96,32 @@ export const ErrorNote = ({ children }: { children: ReactNode }) => (
     {children}
   </p>
 );
+
+/**
+ * A quiet word when the connection is not live.
+ *
+ * Visible, because a device that is silently out of date in a timed exercise is worse
+ * than one that says so — but small, because it is not the trio's problem to solve and
+ * the drill keeps running on the fallback either way.
+ */
+export const ConnectionNote = ({ connection }: { connection: RealtimeStatus }) => {
+  if (connection === 'live' || connection === 'connecting') return null;
+  return (
+    <span
+      data-connection={connection}
+      title="Still working — the screen may take a moment to catch up."
+      style={{ fontSize: '11px', opacity: 0.6, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+    >
+      <span
+        style={{
+          width: '7px',
+          height: '7px',
+          borderRadius: '999px',
+          background: 'currentColor',
+          animation: 'vd-pulse 1.4s ease-in-out infinite',
+        }}
+      />
+      Reconnecting
+    </span>
+  );
+};

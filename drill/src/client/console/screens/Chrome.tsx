@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { RealtimeStatus } from '../../shared/realtime';
 import { CHROME } from '../copy';
 
 /**
@@ -9,7 +10,7 @@ import { CHROME } from '../copy';
  * screen is projected in front of the participants whose work it describes, and it must
  * never read as one of their screens.
  */
-export const Header = () => (
+export const Header = ({ connection = 'live' }: { connection?: RealtimeStatus } = {}) => (
   <header
     style={{
       position: 'sticky',
@@ -42,6 +43,8 @@ export const Header = () => (
       >
         {CHROME.roleBadge}
       </span>
+      <span style={{ flex: 1 }} />
+      <ConnectionNote connection={connection} />
     </div>
   </header>
 );
@@ -69,3 +72,32 @@ export const Refusal = ({ children }: { children: ReactNode }) => (
     <p style={{ margin: 0, opacity: 0.72, maxWidth: '44ch' }}>{children}</p>
   </Column>
 );
+
+/**
+ * A quiet word when the connection is not live.
+ *
+ * Visible, because a device that is silently out of date in a timed exercise is worse
+ * than one that says so — but small, because it is not the trio's problem to solve and
+ * the drill keeps running on the fallback either way.
+ */
+export const ConnectionNote = ({ connection }: { connection: RealtimeStatus }) => {
+  if (connection === 'live' || connection === 'connecting') return null;
+  return (
+    <span
+      data-connection={connection}
+      title="Still working — the screen may take a moment to catch up."
+      style={{ fontSize: '11px', opacity: 0.6, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+    >
+      <span
+        style={{
+          width: '7px',
+          height: '7px',
+          borderRadius: '999px',
+          background: 'currentColor',
+          animation: 'vd-pulse 1.4s ease-in-out infinite',
+        }}
+      />
+      Reconnecting
+    </span>
+  );
+};

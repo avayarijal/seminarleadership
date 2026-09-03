@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, ConsoleApi, type PresenterState } from './lib/api';
 import { credentialsFromUrl } from './lib/entry';
-import { startPolling, type Poller } from '../shared/polling';
+import { connectRealtime, type Realtime, type RealtimeStatus } from '../shared/realtime';
 import { Header, Refusal } from './screens/Chrome';
 import { Lobby } from './screens/Lobby';
 import { Live } from './screens/Live';
@@ -29,6 +29,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
   );
 
   const [authorised, setAuthorised] = useState<boolean | null>(null);
+  const [presenterToken, setPresenterToken] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [state, setState] = useState<PresenterState | null>(null);
   const [durations, setDurations] = useState<{ round1Seconds: number | null; round2Seconds: number | null }>({
@@ -38,7 +39,8 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
   const [view, setView] = useState<ConsoleView>('lobby');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pollerRef = useRef<Poller | null>(null);
+  const [connection, setConnection] = useState<RealtimeStatus>('connecting');
+  const pollerRef = useRef<Realtime | null>(null);
 
   // The URL carries the key; the server turns it into a token (§10.1).
   useEffect(() => {
@@ -54,6 +56,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
       .then(({ presenterToken }) => {
         if (cancelled) return;
         client.setToken(presenterToken);
+        setPresenterToken(presenterToken);
         setAuthorised(true);
       })
       .catch((caught: unknown) => {
@@ -77,10 +80,15 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
     pollerRef.current = null;
     if (!authorised || !credentials) return;
 
-    const poller = startPolling(() => client.presenterState(credentials.sessionId), { onState: setState });
-    pollerRef.current = poller;
-    return () => poller.stop();
-  }, [authorised, client, credentials]);
+    const realtime = connectRealtime({
+      socketUrl: () => (presenterToken ? `/socket?token=${encodeURIComponent(presenterToken)}` : null),
+      fetchState: () => client.presenterState(credentials.sessionId),
+      onState: setState,
+      onStatus: setConnection,
+    });
+    pollerRef.current = realtime;
+    return () => realtime.stop();
+  }, [authorised, client, credentials, presenterToken]);
 
   const refresh = useCallback(() => {
     void pollerRef.current?.refresh();
@@ -111,7 +119,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
   if (authorised === false) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <Header />
+        <Header connection={connection} />
         <Refusal>{refusal}</Refusal>
       </div>
     );
@@ -119,7 +127,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Header />
+      <Header connection={connection} />
 
       {!state && (
         <Refusal>{AUTH.connecting}</Refusal>

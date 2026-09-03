@@ -537,6 +537,29 @@ const route = async (request: Request, env: Env): Promise<Response> => {
   const url = new URL(request.url);
   const segments = url.pathname.split('/').filter((segment) => segment !== '');
 
+  /**
+   * GET /socket?token=… — the one upgrade point (§10.5, D4).
+   *
+   * A browser cannot set headers on a WebSocket, so the token travels as a query
+   * parameter. The Worker reads the sessionId out of it unverified, exactly as it does
+   * for trio routes, purely to choose which object gets to verify the signature; the
+   * object is the only authority on whether the token is real.
+   */
+  if (segments[0] === 'socket') {
+    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+      return errorResponse('upgrade_required', 'This endpoint expects a WebSocket upgrade.', 426);
+    }
+    const token = url.searchParams.get('token');
+    if (!token) return errorResponse('unauthenticated', 'A token is required.', 401);
+
+    const sessionId = peekSessionId(token);
+    if (!sessionId) return errorResponse('unauthenticated', 'That token is not readable.', 401);
+    const stub = stubFromSessionId(env, sessionId);
+    if (!stub) return errorResponse('unauthenticated', 'That token is not readable.', 401);
+
+    return stub.fetch(new Request(new URL('/socket?token=' + encodeURIComponent(token), request.url), request));
+  }
+
   if (segments[0] === 'sessions') {
     if (segments.length === 1 && request.method === 'POST') return createSession(request, env);
 

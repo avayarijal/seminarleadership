@@ -6,6 +6,7 @@ import { mintToken, verifyToken } from './tokens';
 import type { Flag, FlagRow, FlagSource, MemoSpan, Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
 import { getScenario, scenarioName as lookupScenarioName } from './content';
 import { askCoach, type CoachTurn } from './coach';
+import { SESSION_TAG, trioTag, type SessionEvent, type TrioEvent } from './events';
 import { requestAudit, type AuditableFlag, type AuditTurn } from './audit';
 import {
   degradedReport,
@@ -305,6 +306,66 @@ export class SessionObject extends DurableObject<Env> {
     });
   }
 
+  /* -- realtime (§10.5, D4) ------------------------------------------------ */
+
+  /**
+   * While a batch is open, session events are held and de-duplicated by type instead of
+   * sent. Only the alarm opens one: at 0:00 it submits every outstanding trio through
+   * the same write path a deliberate submit uses, and nine submission_count_changed
+   * events in a few milliseconds would flicker the projected counter through every
+   * intermediate value at the most-watched moment of the seminar (§10.5).
+   *
+   * The coalescing lives here and in onAlarm, never inside submitTrioRound: a deliberate
+   * submit must keep emitting exactly one event of its own.
+   */
+  private eventBatch: Map<string, SessionEvent> | null = null;
+
+  private emitSession(event: SessionEvent): void {
+    if (this.eventBatch) {
+      // Last value wins: the counter the room sees is the settled one, not the journey.
+      this.eventBatch.set(event.type, event);
+      return;
+    }
+    this.send(SESSION_TAG, event);
+  }
+
+  private emitTrio(trioId: string, event: TrioEvent): void {
+    this.send(trioTag(trioId), event);
+  }
+
+  private send(tag: string, event: SessionEvent | TrioEvent): void {
+    const payload = JSON.stringify(event);
+    for (const socket of this.ctx.getWebSockets(tag)) {
+      try {
+        socket.send(payload);
+      } catch {
+        // A socket that has gone away is not worth interrupting a round for; the client
+        // re-fetches state when it reconnects.
+      }
+    }
+  }
+
+  /** Runs `body` with session events held, then sends one of each type. */
+  private async coalescing<T>(body: () => Promise<T>): Promise<T> {
+    const outer = this.eventBatch;
+    const batch = outer ?? new Map<string, SessionEvent>();
+    this.eventBatch = batch;
+    try {
+      return await body();
+    } finally {
+      this.eventBatch = outer;
+      if (!outer) for (const event of batch.values()) this.send(SESSION_TAG, event);
+    }
+  }
+
+  private submissionCountEvent(round: Round): SessionEvent {
+    return {
+      type: 'submission_count_changed',
+      submittedCount: this.submittedCount(round),
+      expectedTrioCount: this.readSession()?.expectedTrioCount ?? 0,
+    };
+  }
+
   /* -- storage helpers ---------------------------------------------------- */
 
   private get sql(): SqlStorage {
@@ -499,6 +560,13 @@ export class SessionObject extends DurableObject<Env> {
     this.sql.exec('UPDATE sessions SET expectedTrioCount = expectedTrioCount + 1 WHERE id = ?', session.id);
 
     const trioToken = await mintToken(session.signingSecret, { role: 'trio', sessionId: session.id, trioId });
+
+    this.emitSession({
+      type: 'trio_enrolled',
+      trioName: name,
+      count: this.readSession()?.expectedTrioCount ?? 0,
+    });
+
     return ok({ trioId, trioToken, resumeCode, name, scenarioId });
   }
 
@@ -555,6 +623,8 @@ export class SessionObject extends DurableObject<Env> {
 
     const { startedAt, endsAt } = this.startLiveRound(session, 1, session.round1Seconds);
     this.sql.exec('UPDATE sessions SET expectedTrioCount = ? WHERE id = ?', trios.length, session.id);
+
+    this.emitSession({ type: 'phase_changed', phase: 'live', round: 1, endsAt });
 
     return ok({
       phase: 'live',
@@ -634,6 +704,13 @@ export class SessionObject extends DurableObject<Env> {
       await this.ctx.storage.deleteAlarm();
     }
 
+    // Always emitted, unconditionally. When the alarm is driving, its batch collapses
+    // these into one; a deliberate submit is not batched and emits its own.
+    if (!alreadySubmitted) this.emitSession(this.submissionCountEvent(session.round));
+    if (phase === 'auditing') {
+      this.emitSession({ type: 'phase_changed', phase: 'auditing', round: session.round, endsAt: session.endsAt });
+    }
+
     return ok({
       trioRoundId: trioRound.id,
       submittedAt,
@@ -675,20 +752,23 @@ export class SessionObject extends DurableObject<Env> {
       )
       .toArray();
 
+    // One event for the whole expiry, not one per trio (§10.5).
     let autoSubmitted = 0;
-    for (const row of outstanding) {
-      const submitted = await this.submitTrioRound({ trioId: String(row['trioId']), by: 'timer' });
-      if (submitted.ok && !submitted.value.alreadySubmitted) autoSubmitted += 1;
-    }
+    await this.coalescing(async () => {
+      for (const row of outstanding) {
+        const submitted = await this.submitTrioRound({ trioId: String(row['trioId']), by: 'timer' });
+        if (submitted.ok && !submitted.value.alreadySubmitted) autoSubmitted += 1;
+      }
 
-    // The last submission moves the phase itself. This covers the one case it cannot:
-    // an expiry with nothing outstanding, where no submit ran to make the transition.
-    // Reading the phase back means it happens exactly once, never once per trio.
-    const after = this.readSession();
-    if (after && after.phase === 'live') {
-      this.sql.exec("UPDATE sessions SET phase = 'auditing' WHERE id = ?", after.id);
-      await this.ctx.storage.deleteAlarm();
-    }
+      const after = this.readSession();
+      if (after && after.phase === 'live') {
+        this.sql.exec("UPDATE sessions SET phase = 'auditing' WHERE id = ?", after.id);
+        await this.ctx.storage.deleteAlarm();
+        this.emitSession({ type: 'phase_changed', phase: 'auditing', round: session.round, endsAt: after.endsAt });
+      }
+      // Emitted inside the batch so the counter the room sees is the settled one.
+      this.emitSession(this.submissionCountEvent(session.round));
+    });
 
     const settled = this.readSession();
     return {
@@ -717,6 +797,10 @@ export class SessionObject extends DurableObject<Env> {
       reportsReleasedAt,
       session.id,
     );
+
+    this.emitSession({ type: 'phase_changed', phase: 'released', round: session.round, endsAt: session.endsAt });
+    this.emitSession({ type: 'reports_released', reportsReleasedAt, round: session.round });
+
     return ok({ reportsReleasedAt, round: session.round });
   }
 
@@ -748,6 +832,14 @@ export class SessionObject extends DurableObject<Env> {
     // round 2's (§9).
     const { startedAt, endsAt } = this.startLiveRound(session, 2, session.round2Seconds);
     this.sql.exec('UPDATE sessions SET expectedTrioCount = ? WHERE id = ?', trios.length, session.id);
+
+    this.emitSession({ type: 'phase_changed', phase: 'live', round: 2, endsAt });
+    this.emitSession({
+      type: 'round_started',
+      round: 2,
+      endsAt,
+      scenarioName: lookupScenarioName(session.round2ScenarioId),
+    });
 
     return ok({
       phase: 'live',
@@ -973,6 +1065,7 @@ export class SessionObject extends DurableObject<Env> {
       now,
     );
 
+    this.emitTrio(input.trioId, { type: 'flags_changed', flags: this.flagsFor(round.value.id) });
     return ok({ flag: this.flagRow(round.value.id, id) as Flag });
   }
 
@@ -1006,6 +1099,7 @@ export class SessionObject extends DurableObject<Env> {
       round.value.id,
     );
 
+    this.emitTrio(input.trioId, { type: 'flags_changed', flags: this.flagsFor(round.value.id) });
     return ok({ flag: this.flagRow(round.value.id, input.flagId) as Flag });
   }
 
@@ -1020,6 +1114,7 @@ export class SessionObject extends DurableObject<Env> {
     if (!existing.ok) return existing;
 
     this.sql.exec('DELETE FROM flags WHERE id = ? AND trioRoundId = ?', input.flagId, round.value.id);
+    this.emitTrio(input.trioId, { type: 'flags_changed', flags: this.flagsFor(round.value.id) });
     return ok({ deleted: true });
   }
 
@@ -1357,7 +1452,12 @@ export class SessionObject extends DurableObject<Env> {
     );
     const after = this.sql.exec('SELECT coachRemaining FROM trio_rounds WHERE id = ? LIMIT 1', trioRoundId).one();
 
-    return ok({ reply: outcome.reply, remaining: Number(after['coachRemaining']) });
+    const remaining = Number(after['coachRemaining']);
+    // Only after the server has spent it (G4, D12). A failed call emits nothing, because
+    // nothing changed.
+    this.emitTrio(input.trioId, { type: 'coach_budget_changed', remaining });
+
+    return ok({ reply: outcome.reply, remaining });
   }
 
   /**
@@ -1601,9 +1701,69 @@ export class SessionObject extends DurableObject<Env> {
     });
   }
 
-  /* -- fetch: routing lives in the Worker, not here ------------------------ */
+  /* -- fetch: the WebSocket upgrade, and nothing else ---------------------- */
 
-  override async fetch(_request: Request): Promise<Response> {
-    return new Response('Not Implemented', { status: 501 });
+  /**
+   * One socket per device (§10.5). The token is the same one the device uses over HTTP:
+   * a browser cannot set headers on a WebSocket, so it arrives as a query parameter and
+   * is verified here, by the object that holds the signing secret (§8.5).
+   *
+   * Hibernation, not a held connection: sockets are handed to the runtime with
+   * acceptWebSocket, so the object can be evicted between events and the room's twenty
+   * devices do not keep it resident for half an hour.
+   */
+  override async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname !== '/socket') return new Response('Not Found', { status: 404 });
+    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+      return new Response('Expected a WebSocket upgrade.', { status: 426 });
+    }
+
+    const token = url.searchParams.get('token') ?? '';
+    if (token === '') return new Response('Unauthorized', { status: 401 });
+
+    const tags: string[] = [SESSION_TAG];
+
+    const asTrio = await this.verifyTrio(token);
+    if (asTrio.ok) {
+      // A trio subscribes to the session channel and its own trio channel. There is no
+      // parameter by which it could ask for another trio's — the tag comes from the
+      // verified token, never from the URL.
+      tags.push(trioTag(asTrio.value.trioId));
+    } else {
+      const asPresenter = await this.verifyPresenter(token);
+      // A presenter gets the session channel only: no trio channel exists for it to
+      // join, so no flag text or coach budget can reach a projected screen (G2, G7).
+      if (!asPresenter.ok) return new Response('Forbidden', { status: 403 });
+    }
+
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server, tags);
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /**
+   * Nothing is expected from a device. The socket is one-way in practice; a ping is
+   * answered so a client can prove the connection is alive without a round trip to the
+   * API.
+   */
+  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (typeof message === 'string' && message === 'ping') {
+      try {
+        ws.send('pong');
+      } catch {
+        // Gone; nothing to do.
+      }
+    }
+  }
+
+  override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    try {
+      ws.close(code === 1006 ? 1000 : code, reason);
+    } catch {
+      // Already closed.
+    }
   }
 }

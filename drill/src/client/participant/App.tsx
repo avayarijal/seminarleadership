@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Api, type TrioState } from './lib/api';
 import { SessionStore, type StoredSession } from './lib/store';
 import { isBuilt, resolveParticipantRoute, revealIsAllowed, type ParticipantRoute } from './lib/guard';
-import { startPolling, type Poller } from '../shared/polling';
+import { connectRealtime, type Realtime, type RealtimeStatus } from '../shared/realtime';
 import { joinCodeFromUrl } from './lib/entry';
 import { Header } from './screens/Chrome';
 import { Join, type JoinResult } from './screens/Join';
@@ -30,7 +30,8 @@ export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) =>
   const [state, setState] = useState<TrioState | null>(null);
   const [resumeCodeHint, setResumeCodeHint] = useState<string | null>(null);
   const [revealOpen, setRevealOpen] = useState(false);
-  const pollerRef = useRef<Poller | null>(null);
+  const [connection, setConnection] = useState<RealtimeStatus>('connecting');
+  const pollerRef = useRef<Realtime | null>(null);
 
   // The token is attached to every authenticated call for as long as this session lasts.
   useEffect(() => {
@@ -45,9 +46,14 @@ export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) =>
       return;
     }
 
-    const poller = startPolling(() => client.trioState(session.trioId), { onState: setState });
-    pollerRef.current = poller;
-    return () => poller.stop();
+    const realtime = connectRealtime({
+      socketUrl: () => `/socket?token=${encodeURIComponent(session.trioToken)}`,
+      fetchState: () => client.trioState(session.trioId),
+      onState: setState,
+      onStatus: setConnection,
+    });
+    pollerRef.current = realtime;
+    return () => realtime.stop();
   }, [client, session]);
 
   const route: ParticipantRoute = resolveParticipantRoute({
@@ -95,7 +101,7 @@ export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) =>
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Header trioName={trioName} resumeCode={resumeCode}>
+      <Header trioName={trioName} resumeCode={resumeCode} connection={connection}>
         {effective === '/drill' && state && (
           <StatusRow
             startedAt={state.startedAt}
