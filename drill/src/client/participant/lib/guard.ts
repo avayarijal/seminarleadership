@@ -54,7 +54,7 @@ export const resolveParticipantRoute = ({ trio, state }: GuardInput): Participan
 export const revealIsAllowed = (input: GuardInput): boolean => resolveParticipantRoute(input) === '/report';
 
 /** Phases 6b and later build these. Nothing is stubbed with invented content. */
-export const BUILT_IN_THIS_PHASE: ParticipantRoute[] = ['/join', '/waiting', '/drill', '/locked'];
+export const BUILT_IN_THIS_PHASE: ParticipantRoute[] = [...PARTICIPANT_ROUTES];
 
 export const isBuilt = (route: ParticipantRoute): boolean => BUILT_IN_THIS_PHASE.includes(route);
 

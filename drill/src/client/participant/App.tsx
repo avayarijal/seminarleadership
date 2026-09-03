@@ -11,6 +11,8 @@ import { Locked } from './screens/Locked';
 import { Placeholder } from './screens/Placeholder';
 import { StatusRow } from './screens/drill/StatusRow';
 import { Drill } from './screens/drill/Drill';
+import { Report } from './screens/Report';
+import { Reveal } from './screens/Reveal';
 
 /**
  * The participant app.
@@ -111,6 +113,12 @@ export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) =>
       )}
       {effective === '/waiting' && <Waiting trioName={trioName ?? ''} />}
       {effective === '/drill' && state && <Drill api={client} state={state} onChanged={refresh} />}
+      {effective === '/report' && state && (
+        <Report api={client} state={state} onOpenReveal={() => setRevealOpen(true)} />
+      )}
+      {effective === '/reveal' && state && (
+        <Reveal api={client} state={state} onBack={() => setRevealOpen(false)} />
+      )}
       {effective === '/locked' && state && (
         <Locked
           trioName={trioName ?? ''}

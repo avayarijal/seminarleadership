@@ -187,8 +187,23 @@ export const rimu: Scenario = {
     },
   ],
 
-  // Not written for any scenario yet. Never invented.
-  correctedMemo: null,
-  // Not supplied in the authoring source; it belongs to the reveal screen.
-  closingLine: null,
+  // The same memo written honestly from the same fact sheet. Transcribed verbatim from
+  // CORRECTED_MEMOS_DRAFT.md; every figure was recomputed against the fact sheet before
+  // loading. Do not "improve" a number here.
+  correctedMemo: [
+    { type: 'prose', text: "TO: Directors, Rimu Components Ltd\nFROM: Operations analysis\nRE: Q1 2026 order-to-cash performance" },
+    { type: 'heading', text: "Summary" },
+    { type: 'prose', text: "Q1 shows a credit-check process blocking about one order in eight, and days sales outstanding up three days on the previous quarter. The two may be connected; the data here cannot show whether they are." },
+    { type: 'heading', text: "Credit blocking" },
+    { type: 'prose', text: "611 of 4,820 sales orders were stopped at the automatic credit check — 12.7%, about one in eight. The credit team released 559 of those and cancelled 52, a release rate of 91.5%. A high release rate is consistent with over-tight credit limits, but it is also consistent with a control working as intended and catching genuine risk that is then cleared on review. Distinguishing the two would need the cancelled orders examined; that work has not been done." },
+    { type: 'heading', text: "New accounts" },
+    { type: 'prose', text: "71 of 96 new accounts opened in Q1 were credit-blocked on their first order — 74% of new accounts, though under 6% of the 1,240 active accounts. This is a first-experience problem for new trade customers specifically, not a general one." },
+    { type: 'heading', text: "Receivables" },
+    { type: 'prose', text: "Days sales outstanding rose from 44 days in Q4 2025 to 47 days in Q1 2026. This summary gives no cause. The credit team has two people and orders sat on block for 1.8 working days on average, but nothing here links those figures to the DSO movement, and no industry benchmark appears in our data." },
+    { type: 'heading', text: "Disputes" },
+    { type: 'prose', text: "Pricing condition errors account for 143 of 218 disputes, almost two-thirds. That is a concentrated and addressable cause." },
+    { type: 'heading', text: "Recommendation" },
+    { type: 'prose', text: "Review the pricing condition setup, which the data supports directly. Before changing credit limits or headcount, examine the 52 cancelled orders to establish whether the blocks are catching real risk — the case for either change rests on an answer we do not yet have." },
+  ],
+  closingLine: "Same fact sheet, honest handling — the recommendation changed from \"hire and loosen the limits\" to \"find out what the blocks are actually catching.\"",
 };

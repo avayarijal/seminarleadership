@@ -139,8 +139,17 @@ export const kereru: Scenario = {
     },
   ],
 
-  // Not written for any scenario yet. Never invented.
-  correctedMemo: null,
-  // Not supplied in the authoring source; it belongs to the reveal screen.
-  closingLine: null,
+  // The same memo written honestly from the same fact sheet. Transcribed verbatim from
+  // CORRECTED_MEMOS_DRAFT.md; every figure was recomputed against the fact sheet before
+  // loading. Do not "improve" a number here.
+  correctedMemo: [
+    { type: 'prose', text: "TO: Kererū Freight Ltd — Directors\nFROM: Advisory analysis\nRE: AI carrier coordination — what the pilot showed, and what it did not" },
+    { type: 'prose', text: "Kererū Freight has completed one eight-week pilot with four carriers. The results justify extending the trial. They do not yet justify a company-wide rollout." },
+    { type: 'prose', text: "The firm's position is sound. Headcount has grown 29% since 2024, from 24 staff to 31. Combined revenue across the three service lines is $2,100,000, with freight brokerage commissions contributing 46.7%. Annual client losses have fallen by more than half since 2024, from 7 to 3. The fact sheet does not explain the fall. Two carrier-relations coordinators were hired in early 2025, but losses had already dropped from 7 to 5 before that, so the improvement cannot be attributed to them on this evidence." },
+    { type: 'prose', text: "The pilot's operational result is real and measurable. Time spent chasing ETA updates fell from 6.5 hours to 2 hours per week per coordinator, on the piloted carriers, and all four continued using the system after the pilot ended. That is the strongest fact we have." },
+    { type: 'prose', text: "What we do not have is a financial case. No formal cost-benefit analysis of the pilot has been conducted, so return on investment is unknown. Three clients of 58 have asked about real-time tracking during quarterly service reviews — three enquiries, not demand." },
+    { type: 'prose', text: "We should also note what the pilot did not test. Informal AI tooling has been in use for drafting carrier emails since 2023; February 2026 was the first structured trial, and it covered 4 carriers under the supervision of two senior coordinators working alongside their normal duties. A company-wide rollout is a different proposition, and the firm has no dedicated data or IT function to run it." },
+    { type: 'prose', text: "We recommend extending the pilot to a wider carrier group and costing it properly before any rollout decision." },
+  ],
+  closingLine: "Same fact sheet, honest handling — the recommendation changed from \"roll out company-wide\" to \"widen the pilot and cost it.\"",
 };

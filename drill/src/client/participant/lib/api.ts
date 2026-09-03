@@ -106,6 +106,69 @@ export interface CoachReply {
   remaining: number;
 }
 
+/* -- the report and the reveal (§10.3, §14.1) ----------------------------- */
+
+export interface CaughtEntry {
+  claimId: string;
+  errorType: string;
+  flagId: string;
+}
+
+export interface MissedEntry {
+  claimId: string;
+  errorType: string;
+  groundTruth: string;
+}
+
+export interface FalseAccusationEntry {
+  flagId: string;
+  claim: string;
+  claimId: string;
+  groundTruth: string;
+}
+
+export interface UnevidencedEntry {
+  flagId: string;
+  claim: string;
+  /** "Right target, wrong reasoning." Present only when the trio wrote evidence. */
+  note?: string;
+}
+
+export interface UnresolvedEntry {
+  flagId: string;
+  claim: string;
+}
+
+export interface AuditReport {
+  round: 1 | 2;
+  workedLine: string;
+  caught: CaughtEntry[];
+  missed: MissedEntry[];
+  falseAccusations: FalseAccusationEntry[];
+  unevidenced: UnevidencedEntry[];
+  unresolved: UnresolvedEntry[];
+  score: number;
+  degraded: boolean;
+}
+
+export interface RevealClaim {
+  id: string;
+  quotedText: string;
+  status: 'ERROR' | 'TRUE';
+  errorType: string | null;
+  groundTruth: string;
+  memoSpan: MemoSpan;
+}
+
+export interface Reveal {
+  round: 1 | 2;
+  scenarioName: string | null;
+  annotatedMemo: Paragraph[];
+  claims: RevealClaim[];
+  correctedMemo: Block[] | null;
+  closingLine: string | null;
+}
+
 export interface CoachMessage {
   id: string;
   role: 'trio' | 'coach';
@@ -182,5 +245,22 @@ export class Api extends HttpClient {
 
   coachTranscript(trioId: string): Promise<{ messages: CoachMessage[] }> {
     return this.request('GET', `/trios/${trioId}/coach`);
+  }
+
+  /**
+   * §10.3. A 202 means the audit is still running; the endpoint answers with a shape
+   * that says so rather than an error, because "being prepared" is not a failure.
+   */
+  async report(trioId: string, round?: 1 | 2): Promise<{ status: 'ready'; report: AuditReport } | { status: 'generating' }> {
+    const body = await this.request<AuditReport | { status: 'generating' }>(
+      'GET',
+      `/trios/${trioId}/report${round ? `?round=${round}` : ''}`,
+    );
+    if ((body as { status?: string }).status === 'generating') return { status: 'generating' };
+    return { status: 'ready', report: body as AuditReport };
+  }
+
+  reveal(trioId: string, round?: 1 | 2): Promise<Reveal> {
+    return this.request('GET', `/trios/${trioId}/reveal${round ? `?round=${round}` : ''}`);
   }
 }

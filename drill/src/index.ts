@@ -496,7 +496,15 @@ const trioRoutes = async (request: Request, env: Env, trioId: string, rest: stri
     });
   }
   if (path === 'reveal' && method === 'GET') {
-    return notImplemented('GET /trios/:id/reveal', 'Phase 3 (content loading)');
+    return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) => {
+      const raw = new URL(request.url).searchParams.get('round');
+      let round: 1 | 2 | undefined;
+      if (raw !== null) {
+        if (raw !== '1' && raw !== '2') return malformed("'round' must be 1 or 2.");
+        round = raw === '1' ? 1 : 2;
+      }
+      return fromResult(await stub.getReveal({ trioId: verifiedTrioId, ...(round ? { round } : {}) }));
+    });
   }
 
   return notFoundResponse();

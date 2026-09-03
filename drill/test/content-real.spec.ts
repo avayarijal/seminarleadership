@@ -31,11 +31,45 @@ describe('the four authored scenarios', () => {
     }
   });
 
-  it('has no corrected memo and no closing line yet', () => {
+  it('has a corrected memo and a closing line for every scenario', () => {
     for (const id of IDS) {
-      expect(getScenario(id)!.correctedMemo, id).toBeNull();
-      expect(getScenario(id)!.closingLine, id).toBeNull();
+      const scenario = getScenario(id)!;
+      expect(scenario.correctedMemo, id).not.toBeNull();
+      expect(scenario.correctedMemo!.length, id).toBeGreaterThan(4);
+      expect(scenario.closingLine, id).toContain('Same fact sheet, honest handling');
     }
+  });
+
+  it('opens each corrected memo with its TO/FROM/RE header', () => {
+    for (const id of IDS) {
+      const first = getScenario(id)!.correctedMemo![0]!;
+      expect(first.type, id).toBe('prose');
+      if (first.type !== 'prose') throw new Error('expected prose');
+      expect(first.text, id).toMatch(/^TO: /);
+      expect(first.text, id).toContain('FROM:');
+      expect(first.text, id).toContain('RE:');
+    }
+  });
+
+  it("gives Rimu's corrected memo its run-in sub-headings as heading blocks", () => {
+    const blocks = getScenario('rimu')!.correctedMemo!;
+    const headings = blocks.filter((block) => block.type === 'heading').map((block) => (block as { text: string }).text);
+    expect(headings).toEqual(['Summary', 'Credit blocking', 'New accounts', 'Receivables', 'Disputes', 'Recommendation']);
+  });
+
+  it('keeps the corrected figures exactly as verified', () => {
+    const text = (id: string) =>
+      getScenario(id)!
+        .correctedMemo!.map((block) => (block.type === 'table' ? '' : (block as { text: string }).text))
+        .join(' ');
+
+    expect(text('korimako')).toContain('$2,460,000');
+    expect(text('korimako')).toContain('51.2%');
+    expect(text('kereru')).toContain('$2,100,000');
+    expect(text('kokako')).toContain('$9,830,000');
+    expect(text('rimu')).toContain('12.7%, about one in eight');
+    expect(text('rimu')).toContain('a release rate of 91.5%');
+    expect(text('rimu')).toContain('74% of new accounts');
   });
 
   it('resolves display names', () => {

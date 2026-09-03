@@ -135,6 +135,29 @@ export interface TrioState {
 }
 
 /** §10.3 GET /trios/:id/documents. Three fields, and nothing that could carry an answer. */
+/**
+ * §10.3. The only payload in the system that legitimately carries answer data to a
+ * participant device — every other one is forbidden it by G1. It is gated on that
+ * round's release, and on nothing else.
+ */
+export interface RevealView {
+  round: Round;
+  scenarioName: string | null;
+  annotatedMemo: string[][];
+  claims: RevealClaim[];
+  correctedMemo: Block[] | null;
+  closingLine: string | null;
+}
+
+export interface RevealClaim {
+  id: string;
+  quotedText: string;
+  status: 'ERROR' | 'TRUE';
+  errorType: string | null;
+  groundTruth: string;
+  memoSpan: { para: number; sentence: number };
+}
+
 export interface CoachTranscriptEntry {
   id: string;
   role: 'trio' | 'coach';
@@ -1192,6 +1215,54 @@ export class SessionObject extends DurableObject<Env> {
       score: Number(row['score']),
       degraded: Number(row['degraded']) === 1,
       completedAt: Number(row['completedAt']),
+    });
+  }
+
+  /**
+   * §10.3 GET /trios/:id/reveal.
+   *
+   * Held to exactly the same rule as the report: released for that round, or a past
+   * round of a session that has moved on. Round 2's answers stay sealed while round 2
+   * is being worked, which is what G9 is for — the trio has already seen round 1's
+   * reveal by then, and nothing about Rimu may leak from it.
+   */
+  async getReveal(input: { trioId: string; round?: Round }): Promise<Result<RevealView>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+    const session = found.value;
+
+    const round = input.round ?? session.round;
+    if (round !== 1 && round !== 2) return err('malformed_body', "'round' must be 1 or 2.", 422);
+
+    const trioRows = this.sql.exec('SELECT id FROM trios WHERE id = ? LIMIT 1', input.trioId).toArray();
+    if (trioRows.length === 0) return err('not_found', 'No such trio in this session.', 404);
+
+    const roundRows = this.sql
+      .exec('SELECT scenarioId FROM trio_rounds WHERE trioId = ? AND round = ? LIMIT 1', input.trioId, round)
+      .toArray();
+    const trioRound = roundRows[0];
+    if (!trioRound) return err('not_found', 'That trio has no such round.', 404);
+
+    const released = round < session.round || (round === session.round && session.reportsReleasedAt !== null);
+    if (!released) return err('forbidden', 'The reveal opens when the presenter releases reports.', 403);
+
+    const scenario = getScenario(String(trioRound['scenarioId']));
+    if (!scenario) return err('not_found', 'That scenario is not loaded.', 404);
+
+    return ok({
+      round,
+      scenarioName: scenario.name,
+      annotatedMemo: scenario.documentB,
+      claims: scenario.claims.map((claim) => ({
+        id: claim.id,
+        quotedText: claim.quotedText,
+        status: claim.status,
+        errorType: claim.errorType,
+        groundTruth: claim.groundTruth,
+        memoSpan: claim.memoSpan,
+      })),
+      correctedMemo: scenario.correctedMemo,
+      closingLine: scenario.closingLine,
     });
   }
 

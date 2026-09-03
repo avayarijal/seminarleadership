@@ -139,8 +139,18 @@ export const kokako: Scenario = {
     },
   ],
 
-  // Not written for any scenario yet. Never invented.
-  correctedMemo: null,
-  // Not supplied in the authoring source; it belongs to the reveal screen.
-  closingLine: null,
+  // The same memo written honestly from the same fact sheet. Transcribed verbatim from
+  // CORRECTED_MEMOS_DRAFT.md; every figure was recomputed against the fact sheet before
+  // loading. Do not "improve" a number here.
+  correctedMemo: [
+    { type: 'prose', text: "TO: Kōkako Credit Union — Board of Directors\nFROM: Advisory analysis\nRE: Agentic AI onboarding — extending the pilot, not the rollout" },
+    { type: 'prose', text: "The credit union has completed one 10-week onboarding pilot. The evidence supports continuing it under supervision. It does not support extending automated onboarding across all lending products." },
+    { type: 'prose', text: "The organisation is growing. Headcount has risen 26% since 2024, from 46 staff to 58. Combined revenue across the three income lines is $9,830,000, with net interest income on personal lending contributing 65.1%. Members closing all accounts have more than halved since 2024, from 340 to 160. The fact sheet gives no reason for the fall. Two compliance analysts were hired in early 2025, but attrition had already dropped from 340 to 250 before then." },
+    { type: 'prose', text: "The pilot's operational result is documented: median application resolution moved from 3 working days to same day for 78% of applicants. The remaining 22% went to manual review, and of those, about half could not complete automated identity verification because they presented with only one active contact channel." },
+    { type: 'prose', text: "That last figure deserves the Board's attention rather than a footnote. It describes members the automated path cannot serve — and it is the group least likely to have alternatives." },
+    { type: 'prose', text: "Two things are absent from the evidence. No formal cost-benefit analysis has been conducted, so return on investment is unknown. And board minutes do not indicate how an automated decline reason would be communicated to a member. Four members asked at the 2026 AGM how an automated lending decision had been reached; that question has not yet been answered." },
+    { type: 'prose', text: "Informal AI use for drafting member correspondence dates from 2023, so March 2026 was the first structured experiment rather than the beginning. It ran with two compliance analysts monitoring in parallel with their regular duties, and the credit union has no dedicated data or IT function." },
+    { type: 'prose', text: "We recommend continuing the pilot with supervision maintained, resolving the explainability question before any extension, and costing the work properly." },
+  ],
+  closingLine: "Same fact sheet, honest handling — the recommendation changed from \"roll out across all lending\" to \"answer the explainability question first.\"",
 };

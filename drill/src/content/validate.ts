@@ -99,6 +99,27 @@ export const validateScenario = (scenario: Scenario): string[] => {
     }
   }
 
+  /* -- the reveal pair (§10.3) ------------------------------------------- */
+
+  // Both null is a scenario whose reveal has not been written; both present is one that
+  // is ready. One without the other is a reveal screen with half a payoff on it, which
+  // is the kind of thing nobody notices until it is projected.
+  const hasMemo = scenario.correctedMemo !== null;
+  const hasClosing = scenario.closingLine !== null;
+  if (hasMemo !== hasClosing) {
+    problems.push(
+      hasMemo
+        ? `${label}: has a correctedMemo but no closingLine; the reveal needs both or neither`
+        : `${label}: has a closingLine but no correctedMemo; the reveal needs both or neither`,
+    );
+  }
+  if (hasMemo && scenario.correctedMemo!.length === 0) {
+    problems.push(`${label}: correctedMemo is present but empty`);
+  }
+  if (hasClosing && scenario.closingLine!.trim() === '') {
+    problems.push(`${label}: closingLine is present but blank`);
+  }
+
   return problems;
 };
 

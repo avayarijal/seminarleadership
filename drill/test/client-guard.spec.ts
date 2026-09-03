@@ -126,8 +126,8 @@ describe('deep links to screens this phase has not built', () => {
     expect(isBuilt('/waiting')).toBe(true);
     expect(isBuilt('/locked')).toBe(true);
     expect(isBuilt('/drill')).toBe(true);
-    expect(isBuilt('/report')).toBe(false);
-    expect(isBuilt('/reveal')).toBe(false);
+    expect(isBuilt('/report')).toBe(true);
+    expect(isBuilt('/reveal')).toBe(true);
 
     expect(PHASE_THAT_BUILDS['/drill']).toBe('Phase 6b');
     expect(PHASE_THAT_BUILDS['/report']).toBe('Phase 6c');

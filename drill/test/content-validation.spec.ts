@@ -49,7 +49,7 @@ const fixture = (over: Partial<Scenario> = {}): Scenario => ({
   documentB: documentB.map((paragraph) => [...paragraph]),
   claims: validClaims(),
   correctedMemo: null,
-  closingLine: 'That is all.',
+  closingLine: null,
   ...over,
 });
 
@@ -71,8 +71,16 @@ describe('a well-formed scenario', () => {
     expect(validateScenario(fixture())).toEqual([]);
   });
 
-  it('accepts a null correctedMemo', () => {
-    expect(validateScenario(fixture({ correctedMemo: null }))).toEqual([]);
+  it('accepts a scenario with neither a corrected memo nor a closing line', () => {
+    expect(validateScenario(fixture({ correctedMemo: null, closingLine: null }))).toEqual([]);
+  });
+
+  it('accepts a scenario with both', () => {
+    expect(
+      validateScenario(
+        fixture({ correctedMemo: [{ type: 'prose', text: 'Told straight.' }], closingLine: 'That is what changed.' }),
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -174,6 +182,29 @@ describe('quotedText must really be in the memo', () => {
       withClaims((claims) => claims.map((c) => (c.id === 'e1' ? { ...c, quotedText: 'one hundred Dollars' } : c))),
     );
     expect(problems.join('\n')).toContain('does not appear in the sentence it points at');
+  });
+});
+
+describe('the reveal needs both halves or neither', () => {
+  it('rejects a corrected memo with no closing line', () => {
+    const problems = validateScenario(
+      fixture({ correctedMemo: [{ type: 'prose', text: 'Told straight.' }], closingLine: null }),
+    );
+    expect(problems.join('\n')).toContain('has a correctedMemo but no closingLine');
+  });
+
+  it('rejects a closing line with no corrected memo', () => {
+    const problems = validateScenario(fixture({ correctedMemo: null, closingLine: 'That is what changed.' }));
+    expect(problems.join('\n')).toContain('has a closingLine but no correctedMemo');
+  });
+
+  it('rejects an empty corrected memo or a blank closing line', () => {
+    expect(validateScenario(fixture({ correctedMemo: [], closingLine: 'x' })).join('\n')).toContain(
+      'correctedMemo is present but empty',
+    );
+    expect(
+      validateScenario(fixture({ correctedMemo: [{ type: 'prose', text: 'a' }], closingLine: '   ' })).join('\n'),
+    ).toContain('closingLine is present but blank');
   });
 });
 

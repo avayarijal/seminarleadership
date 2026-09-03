@@ -141,8 +141,16 @@ export const korimako: Scenario = {
     },
   ],
 
-  // Not written for any scenario yet. Never invented.
-  correctedMemo: null,
-  // Not supplied in the authoring source; it belongs to the reveal screen.
-  closingLine: null,
+  // The same memo written honestly from the same fact sheet. Transcribed verbatim from
+  // CORRECTED_MEMOS_DRAFT.md; every figure was recomputed against the fact sheet before
+  // loading. Do not "improve" a number here.
+  correctedMemo: [
+    { type: 'prose', text: "TO: Korimako IT Ltd — Directors\nFROM: Advisory analysis\nRE: Security services — what the evidence supports" },
+    { type: 'prose', text: "Korimako IT has run one structured security pilot. The evidence supports a second, larger trial — not a service line." },
+    { type: 'prose', text: "The firm's foundations are sound. Headcount has grown 35% since 2024, from 20 staff to 27. Combined revenue across the three service lines is $2,460,000, with managed support contracts contributing 51.2% of that total. Annual client losses have more than halved since 2024, falling from 9 to 4. The fact sheet does not say why. Two account managers were hired in early 2025, but losses had already fallen from 9 to 6 before they arrived, so their effect cannot be read from these figures." },
+    { type: 'prose', text: "Demand is untested. Two clients of 85 have asked about ongoing security monitoring during routine account meetings. That is two enquiries, not a trend, and the firm has never run a client survey — so we have no measure of appetite beyond those two conversations." },
+    { type: 'prose', text: "The pilot itself went well. Staff have fielded security questions informally since 2022; in March 2026 the firm ran its first structured trial, a four-week audit with three volunteer clients delivered by two senior engineers alongside their normal workload. It identified issues at all three, and all three paid without dispute." },
+    { type: 'prose', text: "Three clients paying once is encouraging. It is not a demand case. Before committing to a permanent offering, we recommend a second trial at a larger scale, priced deliberately, with the engineering cost measured — the firm's engineers are already booked eight weeks ahead, and a service line built on their spare capacity has none to draw on." },
+  ],
+  closingLine: "Same fact sheet, honest handling — the recommendation changed from \"launch now\" to \"run a second pilot and find out.\"",
 };

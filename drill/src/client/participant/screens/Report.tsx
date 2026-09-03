@@ -1,0 +1,237 @@
+import { useEffect, useState } from 'react';
+import { ApiError, type Api, type AuditReport, type Flag, type TrioState } from '../lib/api';
+import { Column, ErrorNote } from './Chrome';
+
+/**
+ * /report — this trio's own report for the round just finished (§14.1).
+ *
+ * Order follows §14.1: the worked line, then Caught, Missed, False accusations,
+ * Unevidenced, Unresolved, then the score. Developmental, never ranking — nothing here
+ * compares one trio to another, and nothing says the memo has been checked or is safe to
+ * send. No arrangement of catches earns that, and the screen must not imply it.
+ */
+const SECTION: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'var(--space-3)',
+};
+
+const Entry = ({ accent, children }: { accent: string; children: React.ReactNode }) => (
+  <div
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '4px',
+      borderLeft: `3px solid ${accent}`,
+      paddingLeft: 'var(--space-3)',
+    }}
+  >
+    {children}
+  </div>
+);
+
+export const Report = ({
+  api,
+  state,
+  onOpenReveal,
+}: {
+  api: Api;
+  state: TrioState;
+  onOpenReveal: () => void;
+}) => {
+  const [report, setReport] = useState<AuditReport | null>(null);
+  // §8's caught entries carry a flagId, not the trio's words. Joining against its own
+  // catch list is what lets the report show a trio what it actually wrote (§8.4 allows
+  // reading after submit).
+  const [claimByFlagId, setClaimByFlagId] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async (): Promise<void> => {
+      try {
+        const result = await api.report(state.trioId);
+        if (cancelled) return;
+        if (result.status === 'generating') return;
+        setReport(result.report);
+      } catch (caught) {
+        if (!cancelled) setError(caught instanceof ApiError ? caught.message : 'Could not load your report.');
+      }
+    };
+
+    void load();
+    void api
+      .flags(state.trioId)
+      .then(({ flags }) => {
+        if (!cancelled) {
+          setClaimByFlagId(Object.fromEntries(flags.map((flag: Flag) => [flag.id, flag.claim])));
+        }
+      })
+      .catch(() => {
+        // The report still reads without it; the error types carry the meaning.
+      });
+    // TEMPORARY, with the rest of the polling: Phase 5's socket does not announce a
+    // ready report (§10.5, deliberately), so the device asks until it is there.
+    const handle = setInterval(() => void load(), 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(handle);
+    };
+  }, [api, state.trioId, state.round]);
+
+  if (error) {
+    return (
+      <Column>
+        <ErrorNote>{error}</ErrorNote>
+      </Column>
+    );
+  }
+
+  if (!report) {
+    return (
+      <Column centred>
+        <div
+          style={{
+            width: '14px',
+            height: '14px',
+            borderRadius: '999px',
+            background: 'var(--color-accent)',
+            animation: 'vd-pulse 1.4s ease-in-out infinite',
+          }}
+        />
+        <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '26px', margin: 0 }}>
+          Your report is being prepared
+        </h2>
+        <p style={{ margin: 0, opacity: 0.72 }}>It will appear here on its own.</p>
+      </Column>
+    );
+  }
+
+  return (
+    <Column>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+        <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '28px', margin: 0 }}>Audit report</h2>
+        <span className="tag tag-accent">Trio {state.name}</span>
+        <span className="tag tag-neutral">Private to your trio</span>
+      </div>
+
+      <p style={{ margin: 0, fontSize: '14.5px', lineHeight: 1.55 }}>{report.workedLine}</p>
+
+      {report.degraded && (
+        <div
+          className="card"
+          style={{ ...SECTION, background: 'var(--color-accent-100)', border: '1px solid var(--color-accent-200)' }}
+        >
+          <div style={{ fontWeight: 600, fontSize: '14px' }}>This report was not marked</div>
+          <p style={{ margin: 0, fontSize: '13.5px' }}>
+            The marking couldn't be completed for your trio, so what follows lists what the memo actually
+            got wrong rather than how your flags scored. Your flags are below, unmarked. Nothing here
+            counts against you.
+          </p>
+        </div>
+      )}
+
+      {report.caught.length > 0 && (
+        <div className="card" style={SECTION}>
+          <div className="card-title" style={{ margin: 0 }}>
+            Caught
+          </div>
+          {report.caught.map((entry) => (
+            <Entry key={entry.flagId} accent="var(--color-accent-2-500)">
+              <span className="tag tag-accent-2" style={{ alignSelf: 'flex-start' }}>
+                {entry.errorType.replace(/_/g, ' ')}
+              </span>
+              {claimByFlagId[entry.flagId] && (
+                <div style={{ fontSize: '13.5px' }}>{claimByFlagId[entry.flagId]}</div>
+              )}
+            </Entry>
+          ))}
+        </div>
+      )}
+
+      {report.missed.length > 0 && (
+        <div className="card" style={SECTION}>
+          <div className="card-title" style={{ margin: 0 }}>
+            Missed
+          </div>
+          {report.missed.map((entry) => (
+            <Entry key={entry.claimId} accent="var(--color-neutral-300)">
+              <span className="tag tag-neutral" style={{ alignSelf: 'flex-start' }}>
+                {entry.errorType.replace(/_/g, ' ')}
+              </span>
+              <div style={{ fontSize: '13.5px', opacity: 0.85 }}>{entry.groundTruth}</div>
+            </Entry>
+          ))}
+        </div>
+      )}
+
+      {report.falseAccusations.length > 0 && (
+        <div className="card" style={SECTION}>
+          <div className="card-title" style={{ margin: 0 }}>
+            False accusations
+          </div>
+          {report.falseAccusations.map((entry) => (
+            <Entry key={entry.flagId} accent="var(--color-accent-500)">
+              <div style={{ fontSize: '13.5px', fontWeight: 600 }}>{entry.claim}</div>
+              <div style={{ fontSize: '13.5px', opacity: 0.85 }}>{entry.groundTruth}</div>
+            </Entry>
+          ))}
+        </div>
+      )}
+
+      {report.unevidenced.length > 0 && (
+        <div className="card" style={SECTION}>
+          <div className="card-title" style={{ margin: 0 }}>
+            Unevidenced
+          </div>
+          {report.unevidenced.map((entry) => (
+            <div key={entry.flagId} style={{ fontSize: '13.5px' }}>
+              <strong>{entry.claim}</strong> — a flag without evidence scores 0, even when the claim is a
+              real error.
+              {entry.note && <span style={{ opacity: 0.85 }}> {entry.note}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {report.unresolved.length > 0 && (
+        <div className="card" style={SECTION}>
+          <div className="card-title" style={{ margin: 0 }}>
+            Unresolved
+          </div>
+          {report.unresolved.map((entry) => (
+            <div key={entry.flagId} style={{ fontSize: '13.5px' }}>
+              <strong>{entry.claim}</strong> — this flag didn't match a planted error.
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div
+        style={{
+          background: 'var(--color-accent-100)',
+          borderRadius: 'var(--radius-lg)',
+          padding: 'var(--space-4)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
+        }}
+      >
+        <div style={{ fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.6 }}>
+          Score
+        </div>
+        <div style={{ fontFamily: 'var(--font-heading)', fontSize: '46px', lineHeight: 1 }}>
+          {report.score > 0 ? `+${report.score}` : report.score}
+        </div>
+        <div style={{ fontSize: '12px', opacity: 0.6 }}>
+          +1 caught with evidence · 0 flag without evidence · −1 false accusation
+        </div>
+      </div>
+
+      <button type="button" className="btn btn-primary btn-block" onClick={onOpenReveal}>
+        See the reveal
+      </button>
+    </Column>
+  );
+};
