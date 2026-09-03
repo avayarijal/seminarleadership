@@ -328,10 +328,14 @@ const sessionRoutes = async (
   }
 
   if (path === 'aggregate' && method === 'GET') {
-    return notImplemented('GET /sessions/:id/aggregate', 'Phase 9 (audit agent)');
+    return withPresenter(request, stub, async ({ stub: session }) => {
+      const raw = new URL(request.url).searchParams.get('round');
+      if (raw !== '1' && raw !== '2') return malformed("'round' must be 1 or 2.");
+      return fromResult(await session.getAggregate({ round: raw === '1' ? 1 : 2 }));
+    });
   }
   if (path === 'comparison' && method === 'GET') {
-    return notImplemented('GET /sessions/:id/comparison', 'Phase 9 (audit agent)');
+    return withPresenter(request, stub, async ({ stub: session }) => fromResult(await session.getComparison()));
   }
 
   return notFoundResponse();

@@ -164,14 +164,78 @@ describe('/console/live', () => {
 });
 
 describe('/console/chart', () => {
-  it('says what to do instead, with no bars, numbers or build phases', async () => {
-    mounted(presenter({ phase: 'released', round: 1, submittedCount: 3, expectedTrioCount: 3 }));
+  const withAggregate = (aggregate: unknown, comparison?: unknown, round: 1 | 2 = 1) =>
+    mounted(presenter({ phase: 'released', round, submittedCount: 3, expectedTrioCount: 3 }), (call) => {
+      if (call.path.includes('/aggregate')) return { status: 200, body: aggregate };
+      if (call.path.includes('/comparison')) {
+        return comparison ? { status: 200, body: comparison } : { status: 403, body: { error: { code: 'forbidden', message: 'no' } } };
+      }
+      return null;
+    });
+
+  it('draws one bar per error type, most-caught first', async () => {
+    withAggregate({
+      round: 1,
+      trioCount: 3,
+      reportsCounted: 3,
+      bars: [
+        { errorType: 'arithmetic_error', caughtCount: 3, outOf: 3 },
+        { errorType: 'unsourced_claim', caughtCount: 1, outOf: 3 },
+      ],
+      trueClaimFlags: [],
+    });
 
     fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
-    expect(await screen.findByText(/results are not available on screen/)).toBeTruthy();
-    expect(screen.getByText(/Run the debrief from the reports/)).toBeTruthy();
-    // Nothing about build phases on a projected screen, and no invented bars.
+    expect(await screen.findByText('arithmetic error')).toBeTruthy();
+    expect(screen.getByText('3/3')).toBeTruthy();
+    expect(screen.getByText('1/3')).toBeTruthy();
+
+    const body = document.body.textContent ?? '';
+    expect(body.indexOf('arithmetic error')).toBeLessThan(body.indexOf('unsourced claim'));
+    // Nothing about build phases on a projected screen.
     expect(screen.queryByText(/Phase 9/)).toBeNull();
+  });
+
+  it('says so when a report is missing rather than dividing by the room', async () => {
+    withAggregate({
+      round: 1,
+      trioCount: 3,
+      reportsCounted: 2,
+      bars: [{ errorType: 'arithmetic_error', caughtCount: 1, outOf: 2 }],
+      trueClaimFlags: [],
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
+    expect(await screen.findByText(/2 of 3 reports counted/)).toBeTruthy();
+    expect(screen.getByText('1/2')).toBeTruthy();
+  });
+
+  it('shows the comparison with its warning, and no total score', async () => {
+    withAggregate(
+      { round: 2, trioCount: 3, reportsCounted: 3, bars: [], trueClaimFlags: [] },
+      {
+        sharedTypes: ['arithmetic_error', 'manufactured_causation', 'unsourced_claim'],
+        round1: [
+          { errorType: 'arithmetic_error', caughtCount: 3, outOf: 3 },
+          { errorType: 'manufactured_causation', caughtCount: 0, outOf: 3 },
+          { errorType: 'unsourced_claim', caughtCount: 2, outOf: 3 },
+        ],
+        round2: [
+          { errorType: 'arithmetic_error', caughtCount: 2, outOf: 3 },
+          { errorType: 'manufactured_causation', caughtCount: 1, outOf: 3 },
+          { errorType: 'unsourced_claim', caughtCount: 1, outOf: 3 },
+        ],
+      },
+      // The comparison is the closing exhibit: it only exists once round 2 is out.
+      2,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
+    expect(await screen.findByText('Round 1 against round 2')).toBeTruthy();
+    expect(screen.getByText(/total scores across the two rounds are not comparable/)).toBeTruthy();
+    expect(screen.getAllByText('manufactured causation').length).toBeGreaterThan(0);
+    // §14.3: no "3.1 of 5 versus 1.8 of 5" anywhere.
+    expect(document.body.textContent).not.toMatch(/\d\.\d of \d/);
   });
 });
 

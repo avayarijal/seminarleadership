@@ -160,7 +160,14 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
         />
       )}
 
-      {state && view === 'chart' && <Chart />}
+      {state && view === 'chart' && credentials && (
+        <Chart
+          api={client}
+          sessionId={credentials.sessionId}
+          round={state.round}
+          comparisonAvailable={state.round === 2 && state.phase === 'released'}
+        />
+      )}
 
       {state && state.phase === 'released' && (
         <div style={{ maxWidth: '860px', margin: '0 auto var(--space-6)', padding: '0 var(--space-4)' }}>

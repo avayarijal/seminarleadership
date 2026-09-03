@@ -252,8 +252,6 @@ describe('unimplemented routes', () => {
     const auth = withToken(trio.trioToken);
 
     const cases: Array<[string, RequestInit, string]> = [
-      [`/sessions/${created.sessionId}/aggregate`, presenter, 'Phase 9'],
-      [`/sessions/${created.sessionId}/comparison`, presenter, 'Phase 9'],
     ];
 
     for (const [path, init, phase] of cases) {

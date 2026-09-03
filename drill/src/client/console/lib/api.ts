@@ -39,6 +39,26 @@ export interface RoundStarted {
   assignments: Array<{ trioName: string; scenarioId: string; scenarioName: string | null }>;
 }
 
+export interface AggregateBar {
+  errorType: string;
+  caughtCount: number;
+  outOf: number;
+}
+
+export interface AggregateView {
+  round: 1 | 2;
+  trioCount: number;
+  reportsCounted: number;
+  bars: AggregateBar[];
+  trueClaimFlags: Array<{ claimId: string; scenarioId: string; count: number }>;
+}
+
+export interface ComparisonView {
+  sharedTypes: string[];
+  round1: AggregateBar[];
+  round2: AggregateBar[];
+}
+
 export class ConsoleApi extends HttpClient {
   /** Turns the key in the console URL into a bearer token (§10.1). */
   presenterToken(sessionId: string, presenterKey: string): Promise<{ presenterToken: string }> {
@@ -63,5 +83,13 @@ export class ConsoleApi extends HttpClient {
 
   nextRound(sessionId: string): Promise<{ phase: string; round: number; endsAt: number }> {
     return this.request('POST', `/sessions/${sessionId}/next-round`);
+  }
+
+  aggregate(sessionId: string, round: 1 | 2): Promise<AggregateView> {
+    return this.request('GET', `/sessions/${sessionId}/aggregate?round=${round}`);
+  }
+
+  comparison(sessionId: string): Promise<ComparisonView> {
+    return this.request('GET', `/sessions/${sessionId}/comparison`);
   }
 }

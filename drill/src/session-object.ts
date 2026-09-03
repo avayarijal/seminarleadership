@@ -4,7 +4,7 @@ import { err, forbidden, ok, unauthenticated, wrongPhase, type Result } from './
 import { newId, newPresenterKey, newResumeCode, newSigningSecret } from './ids';
 import { mintToken, verifyToken } from './tokens';
 import type { Flag, FlagRow, FlagSource, MemoSpan, Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
-import { getScenario, scenarioName as lookupScenarioName } from './content';
+import { errorTypesIn, getScenario, scenarioName as lookupScenarioName, sharedErrorTypes } from './content';
 import { askCoach, type CoachTurn } from './coach';
 import { SESSION_TAG, trioTag, type SessionEvent, type TrioEvent } from './events';
 import { requestAudit, type AuditableFlag, type AuditTurn } from './audit';
@@ -141,6 +141,35 @@ export interface TrioState {
  * participant device — every other one is forbidden it by G1. It is gated on that
  * round's release, and on nothing else.
  */
+/** §14.2. Bars are keyed to error type, pooled across whichever scenarios were in play. */
+export interface AggregateBar {
+  errorType: string;
+  caughtCount: number;
+  /** How many counted reports could have caught it — not every scenario carries every type. */
+  outOf: number;
+}
+
+export interface TrueClaimFlag {
+  claimId: string;
+  scenarioId: string;
+  count: number;
+}
+
+export interface AggregateView {
+  round: Round;
+  trioCount: number;
+  /** Reports that actually exist. If it is below trioCount, the chart says so. */
+  reportsCounted: number;
+  bars: AggregateBar[];
+  trueClaimFlags: TrueClaimFlag[];
+}
+
+export interface ComparisonView {
+  sharedTypes: string[];
+  round1: AggregateBar[];
+  round2: AggregateBar[];
+}
+
 export interface RevealView {
   round: Round;
   scenarioName: string | null;
@@ -1358,6 +1387,116 @@ export class SessionObject extends DurableObject<Env> {
       })),
       correctedMemo: scenario.correctedMemo,
       closingLine: scenario.closingLine,
+    });
+  }
+
+  /* -- charts (§14.2, §14.3) ------------------------------------------------ */
+
+  /**
+   * One round's pooled result.
+   *
+   * Counts come only from reports that exist. A trio whose audit failed is absent from
+   * both the numerator and the denominator of every bar, and `reportsCounted` says how
+   * many were counted — the chart must not quietly divide by nine when it has eight.
+   */
+  private aggregateFor(round: Round): AggregateView {
+    const rounds = this.sql
+      .exec('SELECT id, scenarioId FROM trio_rounds WHERE round = ?', round)
+      .toArray()
+      .map((row) => ({ id: String(row['id']), scenarioId: String(row['scenarioId']) }));
+
+    const reports = new Map<string, { caught: Array<{ errorType: string }>; falseAccusations: Array<{ claimId: string }> }>();
+    for (const row of this.sql.exec('SELECT trioRoundId, caught, falseAccusations FROM audit_reports').toArray()) {
+      reports.set(String(row['trioRoundId']), {
+        caught: JSON.parse(String(row['caught'])) as Array<{ errorType: string }>,
+        falseAccusations: JSON.parse(String(row['falseAccusations'])) as Array<{ claimId: string }>,
+      });
+    }
+
+    const counted = rounds.filter((each) => reports.has(each.id));
+
+    const caughtByType = new Map<string, number>();
+    const outOfByType = new Map<string, number>();
+    const trueFlags = new Map<string, TrueClaimFlag>();
+
+    for (const trioRound of counted) {
+      const scenario = getScenario(trioRound.scenarioId);
+      if (!scenario) continue;
+      const report = reports.get(trioRound.id) as { caught: Array<{ errorType: string }>; falseAccusations: Array<{ claimId: string }> };
+
+      // A trio can only be counted against a bar its own memo carried. Pooling across
+      // scenarios works because the three round-1 packs share five error types (§15).
+      for (const errorType of errorTypesIn(scenario)) {
+        outOfByType.set(errorType, (outOfByType.get(errorType) ?? 0) + 1);
+      }
+      for (const entry of new Set(report.caught.map((each) => each.errorType))) {
+        caughtByType.set(entry, (caughtByType.get(entry) ?? 0) + 1);
+      }
+      for (const entry of report.falseAccusations) {
+        const key = `${trioRound.scenarioId}:${entry.claimId}`;
+        const existing = trueFlags.get(key);
+        if (existing) existing.count += 1;
+        else trueFlags.set(key, { claimId: entry.claimId, scenarioId: trioRound.scenarioId, count: 1 });
+      }
+    }
+
+    const bars: AggregateBar[] = [...outOfByType.entries()]
+      .map(([errorType, outOf]) => ({ errorType, caughtCount: caughtByType.get(errorType) ?? 0, outOf }))
+      // Most-caught first, so the debrief walks from what most trios found down to what
+      // almost nobody did (§14.2). Ties break on name, so the order is reproducible.
+      .sort((a, b) => b.caughtCount - a.caughtCount || a.errorType.localeCompare(b.errorType));
+
+    return {
+      round,
+      trioCount: rounds.length,
+      reportsCounted: counted.length,
+      bars,
+      trueClaimFlags: [...trueFlags.values()].sort((a, b) => b.count - a.count || a.claimId.localeCompare(b.claimId)),
+    };
+  }
+
+  /** True once that round's reports have been released, or the session has moved past it. */
+  private roundIsReleased(session: SessionRow, round: Round): boolean {
+    return round < session.round || (round === session.round && session.reportsReleasedAt !== null);
+  }
+
+  async getAggregate(input: { round: Round }): Promise<Result<AggregateView>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+    const session = found.value;
+
+    if (input.round !== 1 && input.round !== 2) return err('malformed_body', "'round' must be 1 or 2.", 422);
+    if (!this.roundIsReleased(session, input.round)) {
+      return err('forbidden', 'That round has not been released.', 403);
+    }
+
+    return ok(this.aggregateFor(input.round));
+  }
+
+  /**
+   * §14.3, the closing exhibit. Only the error types every scenario carries are
+   * comparable — Rimu is harder and shorter, so absolute scores are not.
+   */
+  async getComparison(): Promise<Result<ComparisonView>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+    const session = found.value;
+
+    if (!this.roundIsReleased(session, 2)) {
+      return err('forbidden', 'The comparison opens once round 2 is released.', 403);
+    }
+
+    const shared = sharedErrorTypes();
+    const only = (view: AggregateView): AggregateBar[] =>
+      shared.map(
+        (errorType) =>
+          view.bars.find((bar) => bar.errorType === errorType) ?? { errorType, caughtCount: 0, outOf: 0 },
+      );
+
+    return ok({
+      sharedTypes: shared,
+      round1: only(this.aggregateFor(1)),
+      round2: only(this.aggregateFor(2)),
     });
   }
 

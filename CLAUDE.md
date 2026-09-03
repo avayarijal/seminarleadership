@@ -104,6 +104,10 @@ consuming an endpoint, check its shape against the spec rather than recalling it
 
 When asked for context, answer only what was asked and change nothing.
 
+Tests that touch the filesystem — reading source files, walking an import graph, parsing a
+document — belong in the ui Vitest project, not the worker one. The Workers runtime has no
+node:fs. This has caught us twice.
+
 Prefer fewer moving parts. The person responsible for this system is its architect, not a
 programmer, and cannot debug it live in front of a room. Every component needs a defined
 degraded mode: what it does when the network drops, when Gemini is slow, when a device

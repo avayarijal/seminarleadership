@@ -772,6 +772,15 @@ intermediate value at the most-watched moment of the seminar.
 There is deliberately **no event announcing a report is ready**. Reports are fetched on
 `reports_released` only, which removes any path to an early render (G3).
 
+**Events are notifications, not state.** Every event causes the receiving client to re-fetch from
+the server; nothing on screen is ever derived from a message payload. This is why a device that
+reconnects after missing events lands correctly — it asks rather than reconciles, and the server
+stays the only authority on what a screen shows.
+
+The payloads listed above are therefore advisory: they are correct and available, but no client
+currently reads them. A future screen that wants to animate a trio arriving can use them without a
+contract change.
+
 ---
 
 ## 11. Round 1 scenario assignment (D19)

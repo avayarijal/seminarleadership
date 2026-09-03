@@ -69,7 +69,23 @@ export const LIVE = {
 
 export const CHART = {
   heading: 'What the room caught',
-  subheading: 'One bar per planted error · anonymised',
+  subheading: 'One bar per error type · anonymised',
+  loading: 'Reading the room…',
+  partial: (counted: number, total: number): string =>
+    `${counted} of ${total} reports counted. The bars are out of ${counted}.`,
+  outOf: (caught: number, outOf: number): string => `${caught}/${outOf}`,
+  trapHeading: 'Flagged the claim that checks out',
+  trapLine: (count: number): string =>
+    count === 1 ? '1 trio flagged a claim that was correct.' : `${count} trios flagged a claim that was correct.`,
+  noTrap: 'No trio flagged a claim that was correct.',
+  comparisonHeading: 'Round 1 against round 2',
+  // §14.3: Rimu is harder and shorter, so absolute scores are not comparable. Only the
+  // error types every memo carries are, and the screen has to say so rather than leave
+  // the room to infer a decline that is not there.
+  comparisonNote:
+    'Only the three error types present in every memo are compared. Round 2 used a different, harder document — total scores across the two rounds are not comparable, and are not shown.',
+  round1: 'Round 1',
+  round2: 'Round 2',
   /**
    * Why there is nothing here, kept for whoever picks this up rather than for the wall:
    *
