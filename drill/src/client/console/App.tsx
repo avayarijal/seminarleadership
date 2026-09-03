@@ -40,6 +40,8 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connection, setConnection] = useState<RealtimeStatus>('connecting');
+  /** Bumped on every realtime event, so an open chart re-reads the counts. */
+  const [revision, setRevision] = useState(0);
   const pollerRef = useRef<Realtime | null>(null);
 
   // The URL carries the key; the server turns it into a token (§10.1).
@@ -85,6 +87,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
       fetchState: () => client.presenterState(credentials.sessionId),
       onState: setState,
       onStatus: setConnection,
+      onEvent: () => setRevision((previous) => previous + 1),
     });
     pollerRef.current = realtime;
     return () => realtime.stop();
@@ -166,6 +169,7 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
           sessionId={credentials.sessionId}
           round={state.round}
           comparisonAvailable={state.round === 2 && state.phase === 'released'}
+          revision={revision}
         />
       )}
 

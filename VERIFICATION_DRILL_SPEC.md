@@ -1022,6 +1022,15 @@ Because all three round-1 scenarios carry the same five error types (§15), a tr
 memo and a trio on the logistics memo both feed the same bar. Bars are ordered most-caught first, so
 the debrief walks from what most trios found down to what almost nobody did.
 
+**`trueClaimFlags` deliberately carries no claim text.** The chart is projected in front of the
+participants whose work it describes, and G2 forbids claim identifiers and claim text on that screen.
+So the chart states *how many* trios flagged a claim that was correct, and the presenter names which
+one aloud from the answer key. That is the design, not a limitation: the number is the finding worth
+projecting, and naming the claim is a thing a person does in the room.
+
+**The chart re-reads its counts on every realtime event.** A report generated after the chart went up
+would otherwise leave the projected screen quietly wrong. The counts change; the bars do not animate.
+
 ### 14.3 The comparison chart
 
 `GET /sessions/:id/comparison` returns, for the **three error types present in all four scenarios**,

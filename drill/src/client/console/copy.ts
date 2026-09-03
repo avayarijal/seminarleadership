@@ -71,6 +71,7 @@ export const CHART = {
   heading: 'What the room caught',
   subheading: 'One bar per error type · anonymised',
   loading: 'Reading the room…',
+  updated: 'Updated — a report arrived after this chart opened.',
   partial: (counted: number, total: number): string =>
     `${counted} of ${total} reports counted. The bars are out of ${counted}.`,
   outOf: (caught: number, outOf: number): string => `${caught}/${outOf}`,

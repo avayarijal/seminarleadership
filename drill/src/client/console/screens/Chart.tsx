@@ -43,22 +43,36 @@ export const Chart = ({
   sessionId,
   round,
   comparisonAvailable,
+  revision = 0,
 }: {
   api: ConsoleApi;
   sessionId: string;
   round: 1 | 2;
   comparisonAvailable: boolean;
+  /**
+   * Bumped by the App on every realtime event. A report generated after the chart went
+   * up would otherwise leave the projected screen quietly wrong — the counts are the
+   * debrief, and a stale one is worse than a slow one.
+   */
+  revision?: number;
 }) => {
   const [view, setView] = useState<AggregateView | null>(null);
   const [comparison, setComparison] = useState<ComparisonView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [updated, setUpdated] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     api
       .aggregate(sessionId, round)
       .then((loaded) => {
-        if (!cancelled) setView(loaded);
+        if (cancelled) return;
+        setView((previous) => {
+          // A quiet note, not an animation: bars redrawing under a room's eyes reads as
+          // the chart being unsure of itself.
+          if (previous && previous.reportsCounted !== loaded.reportsCounted) setUpdated(true);
+          return loaded;
+        });
       })
       .catch((caught: unknown) => {
         if (!cancelled) setError(caught instanceof ApiError ? caught.message : 'Could not load the chart.');
@@ -77,7 +91,7 @@ export const Chart = ({
     return () => {
       cancelled = true;
     };
-  }, [api, sessionId, round, comparisonAvailable]);
+  }, [api, sessionId, round, comparisonAvailable, revision]);
 
   if (error) {
     return (
@@ -104,6 +118,11 @@ export const Chart = ({
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
         <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '32px', margin: 0 }}>{CHART.heading}</h2>
         <p style={{ margin: 0, opacity: 0.72 }}>{CHART.subheading}</p>
+        {updated && (
+          <p data-updated style={{ margin: 0, fontSize: '13px', opacity: 0.7 }}>
+            {CHART.updated}
+          </p>
+        )}
         {view.reportsCounted !== view.trioCount && (
           <p data-partial style={{ margin: 0, fontSize: '13px', color: 'var(--color-accent-700)' }}>
             {CHART.partial(view.reportsCounted, view.trioCount)}

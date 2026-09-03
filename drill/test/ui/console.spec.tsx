@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from '../../src/client/console/App';
+import { Chart } from '../../src/client/console/screens/Chart';
 import { ConsoleApi, type PresenterState } from '../../src/client/console/lib/api';
 import { allTriosIn, credentialsFromUrl, formatRemaining, isUrgent } from '../../src/client/console/lib/entry';
 import { REHEARSAL, SEMINAR } from '../../src/client/console/lib/presets';
@@ -208,6 +209,41 @@ describe('/console/chart', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
     expect(await screen.findByText(/2 of 3 reports counted/)).toBeTruthy();
     expect(screen.getByText('1/2')).toBeTruthy();
+  });
+
+  it('re-reads the counts when an event arrives, and says it did', async () => {
+    let counted = 2;
+    const { rerender } = render(<div />);
+    const api = new ConsoleApi({
+      fetchImpl: (async (input: RequestInfo | URL) => {
+        const path = String(input);
+        if (path.includes('/aggregate')) {
+          return new Response(
+            JSON.stringify({
+              round: 1,
+              trioCount: 3,
+              reportsCounted: counted,
+              bars: [{ errorType: 'arithmetic_error', caughtCount: counted, outOf: counted }],
+              trueClaimFlags: [],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ error: { code: 'forbidden', message: 'no' } }), { status: 403 });
+      }) as unknown as typeof fetch,
+    });
+
+    rerender(<Chart api={api} sessionId="abc" round={1} comparisonAvailable={false} revision={0} />);
+    expect(await screen.findByText('2 of 3 reports counted. The bars are out of 2.')).toBeTruthy();
+    expect(screen.queryByText(/a report arrived after this chart opened/)).toBeNull();
+
+    // A late report lands; the socket bumps the revision.
+    counted = 3;
+    rerender(<Chart api={api} sessionId="abc" round={1} comparisonAvailable={false} revision={1} />);
+
+    expect(await screen.findByText(/a report arrived after this chart opened/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('3/3')).toBeTruthy());
+    expect(screen.queryByText(/reports counted/)).toBeNull();
   });
 
   it('shows the comparison with its warning, and no total score', async () => {
