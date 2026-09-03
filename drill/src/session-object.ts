@@ -6,6 +6,17 @@ import { mintToken, verifyToken } from './tokens';
 import type { Flag, FlagRow, FlagSource, MemoSpan, Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
 import { getScenario, scenarioName as lookupScenarioName } from './content';
 import { askCoach, type CoachTurn } from './coach';
+import { requestAudit, type AuditableFlag, type AuditTurn } from './audit';
+import {
+  degradedReport,
+  resolveReport,
+  type CaughtEntry,
+  type FalseAccusationEntry,
+  type MissedEntry,
+  type ResolvedReport,
+  type UnevidencedEntry,
+  type UnresolvedEntry,
+} from './report';
 import type { Block, Paragraph } from './content/types';
 
 /* -- Method inputs and outputs -------------------------------------------- */
@@ -138,6 +149,20 @@ export interface TrioDocuments {
   instructions: string;
 }
 
+export interface AuditReportView {
+  trioRoundId: string;
+  round: Round;
+  workedLine: string;
+  caught: CaughtEntry[];
+  missed: MissedEntry[];
+  falseAccusations: FalseAccusationEntry[];
+  unevidenced: UnevidencedEntry[];
+  unresolved: UnresolvedEntry[];
+  score: number;
+  degraded: boolean;
+  completedAt: number;
+}
+
 export interface CoachResult {
   reply: string;
   remaining: number;
@@ -219,6 +244,21 @@ const timingSafeEqual = (a: string, b: string): boolean => {
 export class SessionObject extends DurableObject<Env> {
   /** Trio rounds with a coach call in flight; see coach() on why. */
   private readonly coachInFlight = new Set<string>();
+
+  /**
+   * Audit generation runs after submit, never during it (§14.1) — a trio must not wait
+   * on a model call at 0:00, and reports are held until release anyway (G3).
+   *
+   * The timer path submits every outstanding trio at once, so up to nine audits can be
+   * requested within a few milliseconds. They queue here and run three at a time: enough
+   * that nine finish in about three rounds of calls, few enough that one session cannot
+   * fire nine simultaneous requests at the API and collect rate limits on the day.
+   */
+  private readonly auditQueue: string[] = [];
+  private readonly auditQueued = new Set<string>();
+  /** The single in-progress drain, or null. One drain at a time, always. */
+  private draining: Promise<void> | null = null;
+  private static readonly AUDIT_CONCURRENCY = 3;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -540,6 +580,9 @@ export class SessionObject extends DurableObject<Env> {
         submittedBy,
         trioRound.id,
       );
+      // §14.1: the audit runs after this returns, never inside it. A trio must not wait
+      // on a model call at 0:00, and reports are held until release anyway (G3).
+      this.enqueueAudit(trioRound.id);
     }
 
     const outstanding = this.outstandingCount(session.round);
@@ -938,6 +981,186 @@ export class SessionObject extends DurableObject<Env> {
 
     this.sql.exec('DELETE FROM flags WHERE id = ? AND trioRoundId = ?', input.flagId, round.value.id);
     return ok({ deleted: true });
+  }
+
+  /* -- the audit agent (§14.1) ---------------------------------------------- */
+
+  /** Adds a trio round to the audit queue unless it is already queued or reported. */
+  private enqueueAudit(trioRoundId: string): void {
+    if (this.auditQueued.has(trioRoundId)) return;
+    if (this.reportRowFor(trioRoundId)) return;
+    this.auditQueued.add(trioRoundId);
+    this.auditQueue.push(trioRoundId);
+
+    // Exactly one drain runs at a time. Nine submissions arriving together must not
+    // start nine drains: they add to the queue, and the drain in progress picks them up.
+    if (this.draining) return;
+    this.draining = this.drainAuditQueue().finally(() => {
+      this.draining = null;
+    });
+    // waitUntil keeps the object alive for work that outlives the request that began it.
+    this.ctx.waitUntil(this.draining);
+  }
+
+  /**
+   * Resolves when nothing is queued or running.
+   *
+   * Generation is deliberately fire-and-forget, which leaves a test no honest way to
+   * know when it has finished — polling storage would race the very thing it measures.
+   * Nothing in the request path calls this.
+   */
+  async awaitPendingAudits(): Promise<void> {
+    while (this.draining) await this.draining;
+  }
+
+  private async drainAuditQueue(): Promise<void> {
+    while (this.auditQueue.length > 0) {
+      // Three at a time: enough that nine finish in three rounds of calls, few enough
+      // that one session cannot fire nine simultaneous requests at the API.
+      const batch = this.auditQueue.splice(0, SessionObject.AUDIT_CONCURRENCY);
+      await Promise.all(
+        batch.map((trioRoundId) =>
+          this.generateReport(trioRoundId)
+            .catch(() => {
+              // generateReport stores a degraded report rather than throwing; this is a
+              // last resort so one failure cannot stall the queue.
+            })
+            .finally(() => this.auditQueued.delete(trioRoundId)),
+        ),
+      );
+    }
+  }
+
+  private reportRowFor(trioRoundId: string): Record<string, SqlStorageValue> | undefined {
+    return this.sql
+      .exec('SELECT * FROM audit_reports WHERE trioRoundId = ? LIMIT 1', trioRoundId)
+      .toArray()[0];
+  }
+
+  /**
+   * One trio's report. Retries once, then stores a degraded report (§14.1) — a trio
+   * always gets something, and it always says what it is.
+   */
+  private async generateReport(trioRoundId: string): Promise<void> {
+    if (this.reportRowFor(trioRoundId)) return;
+
+    const roundRow = this.sql
+      .exec('SELECT scenarioId FROM trio_rounds WHERE id = ? LIMIT 1', trioRoundId)
+      .toArray()[0];
+    if (!roundRow) return;
+
+    const scenario = getScenario(String(roundRow['scenarioId']));
+    if (!scenario) return;
+
+    const flags: AuditableFlag[] = this.flagsFor(trioRoundId).map((flag) => ({
+      flagId: flag.id,
+      claim: flag.claim,
+      evidence: flag.evidence,
+      // memoSpan is deliberately absent: it anchors a mark in the UI, and a trio may tap
+      // one sentence and write about another. Matching is by substance (§14.1).
+    }));
+
+    const transcript: AuditTurn[] = this.coachHistory(trioRoundId).map((turn) => ({
+      role: turn.role,
+      body: turn.body,
+    }));
+
+    let resolved: ResolvedReport | null = null;
+    for (let attempt = 0; attempt < 2 && resolved === null; attempt++) {
+      const outcome = await requestAudit({
+        apiKey: this.env.GEMINI_API_KEY,
+        claims: scenario.claims,
+        flags,
+        transcript,
+      });
+      if (outcome.ok) {
+        resolved = resolveReport({
+          claims: scenario.claims,
+          flags,
+          verdicts: outcome.audit.flags,
+          workedLine: outcome.audit.workedLine,
+        });
+      }
+    }
+
+    const report = resolved ?? degradedReport(scenario.claims, flags);
+    if (report.discarded.length > 0) {
+      // Kept in the log, never in the report: a trio should not read about the marker.
+      console.warn('audit discarded', { trioRoundId, discarded: report.discarded });
+    }
+
+    this.storeReport(trioRoundId, report);
+  }
+
+  private storeReport(trioRoundId: string, report: ResolvedReport): void {
+    // INSERT OR IGNORE: the UNIQUE constraint on trioRoundId makes a report immutable
+    // (§14.1) even if two generations somehow raced.
+    this.sql.exec(
+      `INSERT OR IGNORE INTO audit_reports
+         (id, trioRoundId, workedLine, caught, missed, falseAccusations, unevidenced, unresolved,
+          score, degraded, completedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      newId(),
+      trioRoundId,
+      report.workedLine,
+      JSON.stringify(report.caught),
+      JSON.stringify(report.missed),
+      JSON.stringify(report.falseAccusations),
+      JSON.stringify(report.unevidenced),
+      JSON.stringify(report.unresolved),
+      report.score,
+      report.degraded ? 1 : 0,
+      Date.now(),
+    );
+  }
+
+  /**
+   * §10.3. Held until that round's reports are released (G3): a trio that submitted at
+   * minute two waits with everyone else, even though its report finished long before.
+   */
+  async getReport(input: { trioId: string; round?: Round }): Promise<Result<AuditReportView | 'generating'>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+    const session = found.value;
+
+    const round = input.round ?? session.round;
+    if (round !== 1 && round !== 2) return err('malformed_body', "'round' must be 1 or 2.", 422);
+
+    const trioRows = this.sql.exec('SELECT id FROM trios WHERE id = ? LIMIT 1', input.trioId).toArray();
+    if (trioRows.length === 0) return err('not_found', 'No such trio in this session.', 404);
+
+    const roundRows = this.sql
+      .exec('SELECT id FROM trio_rounds WHERE trioId = ? AND round = ? LIMIT 1', input.trioId, round)
+      .toArray();
+    const trioRound = roundRows[0];
+    if (!trioRound) return err('not_found', 'That trio has no such round.', 404);
+
+    // A past round was necessarily released — round 2 can only start from 'released' —
+    // so round 1's report stays readable during round 2 (§10.3, G9).
+    const released = round < session.round || (round === session.round && session.reportsReleasedAt !== null);
+    if (!released) return err('forbidden', 'Reports are released by the presenter.', 403);
+
+    const row = this.reportRowFor(String(trioRound['id']));
+    if (!row) {
+      // Submitted but unreported: the object may have been evicted mid-generation, so
+      // ask again rather than leaving the trio on a permanent 202.
+      this.enqueueAudit(String(trioRound['id']));
+      return ok('generating');
+    }
+
+    return ok({
+      trioRoundId: String(row['trioRoundId']),
+      round,
+      workedLine: String(row['workedLine']),
+      caught: JSON.parse(String(row['caught'])) as CaughtEntry[],
+      missed: JSON.parse(String(row['missed'])) as MissedEntry[],
+      falseAccusations: JSON.parse(String(row['falseAccusations'])) as FalseAccusationEntry[],
+      unevidenced: JSON.parse(String(row['unevidenced'])) as UnevidencedEntry[],
+      unresolved: JSON.parse(String(row['unresolved'])) as UnresolvedEntry[],
+      score: Number(row['score']),
+      degraded: Number(row['degraded']) === 1,
+      completedAt: Number(row['completedAt']),
+    });
   }
 
   /* -- the coach (§13) ------------------------------------------------------ */

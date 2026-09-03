@@ -476,7 +476,24 @@ const trioRoutes = async (request: Request, env: Env, trioId: string, rest: stri
     });
   }
   if (path === 'report' && method === 'GET') {
-    return notImplemented('GET /trios/:id/report', 'Phase 9 (audit agent)');
+    return withTrio(request, env, trioId, async ({ stub, trioId: verifiedTrioId }) => {
+      const raw = new URL(request.url).searchParams.get('round');
+      let round: 1 | 2 | undefined;
+      if (raw !== null) {
+        if (raw !== '1' && raw !== '2') return malformed("'round' must be 1 or 2.");
+        round = raw === '1' ? 1 : 2;
+      }
+
+      const result = await stub.getReport({ trioId: verifiedTrioId, ...(round ? { round } : {}) });
+      if (result.ok !== true) return fromError(result.error);
+
+      const report = result.value;
+      // §14.1: still generating at release is a 202, not an error.
+      if (report === 'generating') {
+        return json({ status: 'generating', message: 'Your report is being prepared.' }, 202);
+      }
+      return json(report);
+    });
   }
   if (path === 'reveal' && method === 'GET') {
     return notImplemented('GET /trios/:id/reveal', 'Phase 3 (content loading)');
