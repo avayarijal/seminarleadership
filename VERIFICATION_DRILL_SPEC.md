@@ -211,10 +211,9 @@ Split by what they actually hold up. Only the first table gates the build.
 
 ### 4.1 Blocks the build
 
-| # | Item | Owner | Effect | Size |
-|---|---|---|---|---|
-| B1 | Zaheer keys two true claims already present in the Rimu memo (the 559-released / 52-cancelled figures, and the 44→47 DSO), and adopts +1/0/−1 scoring in place of the four-outcome scheme with half-credit | Zaheer | Rimu joins the common schema | ~15 min, no writing |
-| B2 | Tag every claim in all four scenarios with a value from the §15 vocabulary. A draft mapping is already in §15.1 — this is checking it, not starting it | Avaya | Without it, chart bars do not merge across scenarios or rounds | ~30 min |
+**Nothing currently blocks the build.** B1 and B2 were the last two and are retired in §4.4; this
+table is empty by fact, not by oversight. Everything still open shapes the seminar or the website,
+and none of it stops work continuing.
 
 ### 4.2 Shapes the seminar
 
@@ -248,6 +247,8 @@ confident-looking documents is the worst possible place for one.
 
 | # | Was | Why it is closed |
 |---|---|---|
+| B1 | Zaheer keys two true claims already present in the Rimu memo (the 559-released / 52-cancelled figures, and the 44→47 DSO), and adopts +1/0/−1 scoring in place of the four-outcome scheme with half-credit | Keyed in the Rimu normalisation draft, approved by the group, loaded in Phase 3 (`b92128e`). Rimu carries the same three TRUE and five ERROR claims as the round-1 scenarios, and §14.1's score is `caught − falseAccusations` — +1/0/−1, no half-credit |
+| B2 | Tag every claim in all four scenarios with a value from the §15 vocabulary. A draft mapping is already in §15.1 — this is checking it, not starting it | Delivered in `SCENARIO_CONTENT_SOURCE.md`, approved by the group, loaded in Phase 3 (`b92128e`). The content validator refuses an ERROR claim with no errorType, or one outside the vocabulary, as the module loads. §14.3's three shared types are derived by intersecting loaded content rather than hardcoded, which only works because the tagging exists |
 | B3 | Confirm D17 (all true claims cost a point) with the group | The group decided it jointly. D17 is now RATIFIED |
 | B6 | Resolve the Rimu framing — its draft argues from a small-business angle that does not match the submitted automation-bias title | Rimu is now round 2 of a session whose framing comes from the seminar as a whole. Its internal rationale section is never shown to anyone |
 
