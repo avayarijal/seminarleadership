@@ -570,8 +570,17 @@ const route = async (request: Request, env: Env): Promise<Response> => {
     if (segments[1] === 'by-code' && segments.length === 3 && request.method === 'GET') {
       const state = await stubFromJoinCode(env, segments[2] as string).getPublicState();
       if (!state.ok) return fromError(state.error);
-      // §10.2 returns three fields to an unauthenticated caller. Nothing more.
-      return json({ sessionId: state.value.sessionId, phase: state.value.phase, round: state.value.round });
+      // §10.2 returns four fields to an unauthenticated caller. Nothing more — and in
+      // particular no scenario name, because the scenario is dealt at start, not chosen.
+      // round1Seconds is here so the welcome brief on /join can state the round length
+      // honestly rather than hardcoding 480 in a system that keeps lengths as session
+      // data; it describes the clock, not the documents.
+      return json({
+        sessionId: state.value.sessionId,
+        phase: state.value.phase,
+        round: state.value.round,
+        round1Seconds: state.value.round1Seconds,
+      });
     }
 
     if (segments.length >= 2) return sessionRoutes(request, env, segments[1] as string, segments.slice(2));

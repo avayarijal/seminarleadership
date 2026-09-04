@@ -27,11 +27,55 @@ export const AUTH = {
   unreachable: 'Could not reach the server.',
 } as const;
 
+/**
+ * /console with no session in the URL. Read by one of four students at the front of a
+ * room, so it says what to do rather than what the fields are for.
+ */
+export const SETUP = {
+  heading: 'New session',
+  subheading:
+    'Set the two round lengths and the two coach budgets, then create the session. The memos are dealt to trios at the start of each round — there is nothing to choose here.',
+  round1Label: 'Round 1 (seconds)',
+  round2Label: 'Round 2 (seconds)',
+  round1CoachLabel: 'Round 1 coach messages per trio',
+  round2CoachLabel: 'Round 2 coach messages per trio',
+  presetsLabel: 'Presets',
+  rehearsalPreset: 'Rehearsal — 90s and 60s',
+  seminarPreset: 'Seminar — 8:00 and 6:00',
+  create: 'Create session',
+  creating: 'Creating…',
+  invalid: 'Every field needs a whole number greater than zero.',
+} as const;
+
+/**
+ * The screen between creating a session and running it.
+ *
+ * It exists because §10.1 returns the presenter key once. Dropping straight into the
+ * lobby would leave the only copy of it in an address bar nobody had looked at, and a
+ * closed tab an hour before the seminar would make the session unreachable — no start,
+ * no release, with a room already in it. So the link is put on screen, said to be
+ * unrecoverable in those words, and the way past it is a press rather than a timer.
+ */
+export const HANDOVER = {
+  heading: 'Save this link now',
+  lead: 'This is the console for the session you just created. It is shown once and cannot be recovered — not by us, not by anyone. If this tab closes without it saved, the session cannot be started or released, and there is no way to make it reachable again.',
+  where:
+    'Put it somewhere you can reach without this room’s wifi: a note on your phone, a message to the rest of the presenter team, a printed line in your run sheet.',
+  urlLabel: 'Console link',
+  copy: 'Copy link',
+  copied: 'Copied',
+  copyFailed: 'Could not copy — select the link above and copy it by hand.',
+  joinCodeLabel: 'Join code for this session',
+  confirmLabel: 'I have saved this link somewhere I can reach it.',
+  continue: 'Continue to the lobby',
+} as const;
+
 export const LOBBY = {
   heading: 'Lobby',
   subheading: 'Trios join from their own device. Start when the room is in.',
   joinCodeLabel: 'Join code',
   joinCodeHelp: 'Scan the QR code, or type this on the join screen.',
+  qrAlt: 'QR code to join this session',
   triosIn: 'trios in',
   roundLengthHeading: 'Round length',
   round1Label: 'Round 1 (seconds)',

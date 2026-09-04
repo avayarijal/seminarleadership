@@ -14,6 +14,8 @@ export interface SessionByCode {
   sessionId: string;
   phase: string;
   round: number;
+  /** §10.2 — session data, for the welcome brief's clock. No scenario is named here. */
+  round1Seconds: number;
 }
 
 export interface EnrolledTrio {

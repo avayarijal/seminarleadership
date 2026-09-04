@@ -3,6 +3,8 @@ import type { PresenterState } from '../lib/api';
 import { Column } from './Chrome';
 import { LOBBY } from '../copy';
 import { REHEARSAL, SEMINAR, type RoundPreset } from '../lib/presets';
+import { participantJoinUrl } from '../lib/entry';
+import { JoinQr } from './JoinQr';
 
 /**
  * /console/lobby — the screen the room looks at before anything starts.
@@ -10,6 +12,10 @@ import { REHEARSAL, SEMINAR, type RoundPreset } from '../lib/presets';
  * The join code is the most important thing on it. A QR code fails for at least one
  * phone in any room of thirty, and the code is that phone's only way in, so it is set at
  * projection size rather than tucked into a corner.
+ *
+ * The QR sits beside it, not instead of it, and encodes the same origin this console is
+ * being served from — so it is correct on a laptop at localhost and on the deployed
+ * Worker without anything to configure.
  */
 export const Lobby = ({
   state,
@@ -38,6 +44,9 @@ export const Lobby = ({
 
   const noTrios = state.expectedTrioCount === 0;
 
+  // The browser's own origin, so nothing here has to know the workers.dev subdomain.
+  const joinUrl = participantJoinUrl(globalThis.location?.origin ?? '', state.joinCode);
+
   /** Both lengths in one PATCH; the fields follow from the response. */
   const applyPreset = (preset: RoundPreset): void => {
     setOne(String(preset.round1Seconds));
@@ -59,26 +68,45 @@ export const Lobby = ({
           borderRadius: 'var(--radius-lg)',
           padding: 'var(--space-6)',
           display: 'flex',
-          flexDirection: 'column',
+          flexWrap: 'wrap',
           alignItems: 'center',
-          gap: 'var(--space-2)',
+          justifyContent: 'center',
+          gap: 'var(--space-6)',
         }}
       >
-        <div style={{ fontSize: '13px', letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.7 }}>
-          {LOBBY.joinCodeLabel}
-        </div>
         <div
-          data-join-code
           style={{
-            fontFamily: 'var(--font-heading)',
-            fontSize: 'clamp(56px, 12vw, 120px)',
-            lineHeight: 1,
-            letterSpacing: '0.12em',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 'var(--space-2)',
+            minWidth: '260px',
+            flex: 1,
           }}
         >
-          {state.joinCode}
+          <div style={{ fontSize: '13px', letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.7 }}>
+            {LOBBY.joinCodeLabel}
+          </div>
+          <div
+            data-join-code
+            style={{
+              fontFamily: 'var(--font-heading)',
+              fontSize: 'clamp(56px, 10vw, 108px)',
+              lineHeight: 1,
+              letterSpacing: '0.12em',
+            }}
+          >
+            {state.joinCode}
+          </div>
+          <div style={{ fontSize: '14px', opacity: 0.7, textAlign: 'center' }}>{LOBBY.joinCodeHelp}</div>
         </div>
-        <div style={{ fontSize: '14px', opacity: 0.7 }}>{LOBBY.joinCodeHelp}</div>
+
+        {/* Sized for the back of a lecture room: the code has to survive a projector and
+            a phone held at arm's length, so it is given its own quarter of the panel
+            rather than a corner of it. */}
+        <div style={{ padding: 'var(--space-2)', background: '#ffffff', borderRadius: 'var(--radius-md)' }}>
+          <JoinQr url={joinUrl} label={LOBBY.qrAlt} size={240} />
+        </div>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-2)' }}>

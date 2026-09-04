@@ -9,9 +9,31 @@
 export interface RoundPreset {
   round1Seconds: number;
   round2Seconds: number;
+  /**
+   * Carried so the setup screen can prefill all four of its fields from a preset
+   * rather than from a constant of its own. The budgets do not vary between the two —
+   * a rehearsal is a shorter round, not a stingier coach — but they live here because
+   * setup has to fill the field with something and a value invented at the point of
+   * use is exactly the baked-in default this system does not have (§18 Phase 1).
+   *
+   * The lobby ignores these. PATCH /sessions/:id takes round lengths only (§10.1);
+   * a budget is fixed once the session exists.
+   */
+  round1CoachBudget: number;
+  round2CoachBudget: number;
 }
 
-export const REHEARSAL: RoundPreset = { round1Seconds: 90, round2Seconds: 60 };
+export const REHEARSAL: RoundPreset = {
+  round1Seconds: 90,
+  round2Seconds: 60,
+  round1CoachBudget: 4,
+  round2CoachBudget: 3,
+};
 
 /** The run sheet reads in minutes, so the label does too. */
-export const SEMINAR: RoundPreset = { round1Seconds: 480, round2Seconds: 360 };
+export const SEMINAR: RoundPreset = {
+  round1Seconds: 480,
+  round2Seconds: 360,
+  round1CoachBudget: 4,
+  round2CoachBudget: 3,
+};

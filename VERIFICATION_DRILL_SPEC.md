@@ -658,11 +658,20 @@ memo if a device fails.
 
 | Method | Path | Body | Returns | Errors |
 |---|---|---|---|---|
-| GET | `/sessions/by-code/:joinCode` | — | `{sessionId, phase, round}` | 404 |
+| GET | `/sessions/by-code/:joinCode` | — | `{sessionId, phase, round, round1Seconds}` | 404 |
 | POST | `/sessions/:id/trios` | `{name}` | `{trioId, trioToken, resumeCode}` | 409 enrolment closed, 422 name empty or duplicate |
 | POST | `/sessions/:id/trios/resume` | `{resumeCode}` | `{trioId, trioToken}` | 404 unknown code |
 
 The join lookup returns **no scenario name**, because the scenario is assigned at start, not chosen.
+
+**`round1Seconds` on the join lookup.** The welcome brief on `/join` tells a trio how long it has
+before it joins, and the round length is session data (D23) — the alternative was for the brief to
+hardcode eight minutes and be wrong at every rehearsal, or to say nothing and leave a timed exercise
+looking untimed until the clock appeared. It is not answer data: it describes the clock, not the
+documents, the claims or anyone's flags, and a participant hears it read aloud in the introduction
+anyway. It is the round-1 length specifically, because this endpoint is reached before enrolment and
+the brief is a round-1 screen; a trio joining late in round 2 reads its clock from `endsAt` on the
+trio state (§10.3), not from here.
 
 ### 10.3 Trio endpoints
 
@@ -835,7 +844,23 @@ resolveParticipantRoute(session, trio, trioRound):
 | Bundle | Routes |
 |---|---|
 | participant | `/join` `/waiting` `/drill` `/locked` `/report` `/reveal` |
-| console | `/console/lobby` `/console/live` `/console/chart` |
+| console | `/console/setup` `/console/handover` `/console/lobby` `/console/live` `/console/chart` |
+
+**`/console/setup` and `/console/handover`** are the two screens before a session exists, and they
+are chosen by the URL rather than by the phase — the phase guard has nothing to read until there is
+a session. A bare `/console`, with neither `s` nor `k`, is setup: four fields, the two presets, and
+the four scenario ids sent as data. A `/console` carrying one of the two parameters and not the
+other is a saved link that lost half of itself, and still refuses — offering to create a second
+session would be the wrong answer to a first one that already exists.
+
+Creating does not enter the lobby. `/console/handover` shows the console URL, says in those words
+that the presenter key is shown once and cannot be recovered, and waits for an explicit
+confirmation — not a timer, not a link someone can click past. The URL is also written to the
+address bar as soon as the session exists, so a reload on that screen cannot be the thing that
+destroys the only copy of the key; the confirmation still gates the lobby.
+
+Neither screen weakens G8. Setup sends scenario **ids**, which are not answer data, and the console
+bundle still contains no module capable of rendering a flag, a score, a claim id or a ground truth.
 
 The same six participant routes serve both rounds. `round_started` moves every device from
 `/report` or `/reveal` back to `/drill` with the new memo, which is why the guard reads the round.

@@ -32,8 +32,8 @@ interface Created {
   presenterToken: string;
 }
 
-const createSession = async (): Promise<Created> => {
-  const response = await api('/sessions', { method: 'POST', ...jsonBody(CREATE_BODY) });
+const createSession = async (over: Partial<typeof CREATE_BODY> = {}): Promise<Created> => {
+  const response = await api('/sessions', { method: 'POST', ...jsonBody({ ...CREATE_BODY, ...over }) });
   expect(response.status).toBe(201);
   return response.json<Created>();
 };
@@ -83,14 +83,28 @@ describe('POST /sessions', () => {
 });
 
 describe('GET /sessions/by-code/:joinCode', () => {
-  it('returns three fields and nothing else, case-insensitively', async () => {
+  it('returns four fields and nothing else, case-insensitively', async () => {
     const created = await createSession();
     const response = await api(`/sessions/by-code/${created.joinCode.toLowerCase()}`);
     const body = await response.json<Record<string, unknown>>();
 
     expect(response.status).toBe(200);
-    expect(Object.keys(body).sort()).toEqual(['phase', 'round', 'sessionId']);
+    expect(Object.keys(body).sort()).toEqual(['phase', 'round', 'round1Seconds', 'sessionId']);
     expect(body['sessionId']).toBe(created.sessionId);
+  });
+
+  /**
+   * §10.2 — the welcome brief on /join states the round length before the round exists,
+   * so it has to come from here. It is the session's own value, not a constant: a
+   * rehearsal created at 90 seconds must say 90.
+   */
+  it('carries round1Seconds as created, and still names no scenario', async () => {
+    const created = await createSession({ round1Seconds: 90 });
+    const body = await (await api(`/sessions/by-code/${created.joinCode}`)).json<Record<string, unknown>>();
+
+    expect(body['round1Seconds']).toBe(90);
+    expect(JSON.stringify(body)).not.toMatch(/scenario/i);
+    expect(JSON.stringify(body)).not.toMatch(/korimako|kereru|kokako|rimu/i);
   });
 
   it('404s an unknown join code', async () => {

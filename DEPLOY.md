@@ -88,8 +88,20 @@ of funding without anything here changing.
 1. **Load the URL** on a phone, not just a laptop. `https://verification-drill.<subdomain>.workers.dev`
    should show the join screen.
 
-2. **Create a session** from a terminal, and keep the response — you need `joinCode`,
-   `presenterKey` and `sessionId`:
+2. **Create a session** by opening `https://verification-drill.<subdomain>.workers.dev/console`
+   with nothing after it. A console with no session in its URL shows the setup screen:
+   four fields — the two round lengths and the two coach budgets — with a Rehearsal and a
+   Seminar preset to fill them. There is nothing to choose about the memos; they are dealt
+   to trios at the start of each round.
+
+   The screen after it shows the console URL, `/console?s=<sessionId>&k=<presenterKey>`,
+   with a copy button. **Copy it before pressing past that screen.** The presenter key is
+   returned once and cannot be retrieved later, by anyone: a session whose link is lost
+   cannot be started or released, with a room already sitting in it. Save it somewhere
+   reachable without this venue's wifi — a note on your phone, a message to the rest of
+   the presenter team — not on the day.
+
+   The equivalent from a terminal, if you would rather have one:
 
    ```bash
    curl -s -X POST https://verification-drill.<subdomain>.workers.dev/sessions \
@@ -100,16 +112,19 @@ of funding without anything here changing.
           "round1CoachBudget":4,"round2CoachBudget":3}'
    ```
 
-   The presenter console is `/console?s=<sessionId>&k=<presenterKey>`. The key is shown
-   once and cannot be retrieved later — save the console URL somewhere reachable offline
-   before the seminar, not on the day.
+3. **Check the QR code on the lobby.** It is generated in the browser from the address
+   the console is being served from, so there is nothing to configure — but scan it once
+   with a phone, from roughly where the back row will sit. It should land on the join
+   screen with the code already filled in. Some phones will not scan it at all; the
+   five-character join code beside it is their way in, and it is on the screen for that
+   reason.
 
-3. **Join as a trio and send one coach message.** This is the check that matters. The
+4. **Join as a trio and send one coach message.** This is the check that matters. The
    coach is the only part of the system that can fail *quietly*: everything else either
    works or visibly does not. A coach that answers is a Gemini key that is valid, funded,
    and reachable from Cloudflare's network this morning.
 
-4. **Throw that session away.** Create the real one live, in front of the room. Nothing is
+5. **Throw that session away.** Create the real one live, in front of the room. Nothing is
    hardcoded to a date, and a session left running overnight is a session with a stale
    clock.
 

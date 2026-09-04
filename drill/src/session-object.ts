@@ -234,6 +234,12 @@ export interface PublicState {
   sessionId: string;
   phase: Phase;
   round: Round;
+  /**
+   * How long round 1 runs. Session data, not answer data: it says nothing about the
+   * documents, the claims or anyone's flags, and the welcome brief on /join needs it to
+   * tell a trio how long it has before the round — and therefore `endsAt` — exists.
+   */
+  round1Seconds: number;
   endsAt: number | null;
   submittedCount: number;
   expectedTrioCount: number;
@@ -891,6 +897,7 @@ export class SessionObject extends DurableObject<Env> {
       sessionId: session.id,
       phase: session.phase,
       round: session.round,
+      round1Seconds: session.round1Seconds,
       endsAt: session.endsAt,
       submittedCount: this.submittedCount(session.round),
       expectedTrioCount: session.expectedTrioCount,

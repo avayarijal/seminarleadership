@@ -16,6 +16,51 @@ export const credentialsFromUrl = (search: string): ConsoleCredentials | null =>
   return { sessionId, presenterKey };
 };
 
+/**
+ * What a bare /console means.
+ *
+ * Three arrivals, and they are not the same event:
+ *
+ * - `session` — the saved link. Both halves present; go and authenticate.
+ * - `setup`   — no s and no k at all. Nobody has typed half a URL; this is someone
+ *               opening the console to make a session, which until now was only
+ *               possible with curl.
+ * - `incomplete` — one half present and not the other. That is a link that lost
+ *               something in a copy or a paste, and offering to create a second session
+ *               would be the wrong answer to it: the session it names already exists,
+ *               and the presenter needs the rest of their link, not a new one.
+ */
+export type ConsoleEntry =
+  | { kind: 'session'; credentials: ConsoleCredentials }
+  | { kind: 'setup' }
+  | { kind: 'incomplete' };
+
+export const consoleEntryFromUrl = (search: string): ConsoleEntry => {
+  const credentials = credentialsFromUrl(search);
+  if (credentials) return { kind: 'session', credentials };
+
+  const params = new URLSearchParams(search.startsWith('?') ? search : `?${search}`);
+  const partial = (params.get('s') ?? '').trim() !== '' || (params.get('k') ?? '').trim() !== '';
+  return partial ? { kind: 'incomplete' } : { kind: 'setup' };
+};
+
+/**
+ * The console URL, built from the browser's own origin so it is right locally and
+ * deployed without anything to configure. §10.1: this is the whole credential, and it
+ * is shown once.
+ */
+export const consoleUrl = (origin: string, credentials: ConsoleCredentials): string =>
+  `${origin}/console?s=${encodeURIComponent(credentials.sessionId)}&k=${encodeURIComponent(credentials.presenterKey)}`;
+
+/**
+ * What the lobby's QR code encodes: the participant bundle with the join code already
+ * in it, so a scan lands on /join with the field filled (see participant/lib/entry).
+ * Built from the origin for the same reason as above — the workers.dev subdomain is
+ * account-level and nothing here should have to know it.
+ */
+export const participantJoinUrl = (origin: string, joinCode: string): string =>
+  `${origin}/join?c=${encodeURIComponent(joinCode)}`;
+
 /** The last fifth of the round takes the urgent treatment (G5). */
 export const remainingMs = (endsAt: number | null, now: number): number =>
   endsAt === null ? 0 : Math.max(0, endsAt - now);

@@ -1,6 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ApiError, type Api } from '../lib/api';
 import { Column, ErrorNote } from './Chrome';
+import { WelcomeBrief } from './WelcomeBrief';
+
+/** Join codes are five characters (§8), so there is a point at which one is whole. */
+const JOIN_CODE_LENGTH = 5;
+
+/** Long enough that typing five characters is one lookup, short enough to feel instant. */
+const LOOKUP_DELAY_MS = 350;
 
 export interface JoinResult {
   sessionId: string;
@@ -17,6 +24,10 @@ export interface JoinResult {
  * nobody chooses, so the grid, the disabled "Live build only" cards and the helper text
  * about picking a case all go with it. The name field, its copy and the layout are kept
  * as they were.
+ *
+ * Above the form sits the welcome brief, which the prototype carried on the role picker
+ * we cut. It renders before any session exists — a device that opened the URL early, or
+ * mistyped the code, still learns what it is here to do.
  */
 export const Join = ({
   api,
@@ -36,6 +47,37 @@ export const Join = ({
   const [busy, setBusy] = useState<'join' | 'resume' | null>(null);
 
   const code = joinCode.trim().toUpperCase();
+
+  /**
+   * The round length, for the brief. Looked up once the code is a whole one, because
+   * that is the first moment there is a session to ask about — the scanned ?c= path has
+   * it on arrival, so the common case is one lookup on mount. A failure is silent: the
+   * brief falls back to saying the round is timed without saying how long, and the join
+   * button reports the real error when it is pressed.
+   */
+  const [round1Seconds, setRound1Seconds] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (code.length !== JOIN_CODE_LENGTH) {
+      setRound1Seconds(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api
+        .sessionByCode(code)
+        .then((session) => {
+          if (!cancelled) setRound1Seconds(session.round1Seconds);
+        })
+        .catch(() => {
+          if (!cancelled) setRound1Seconds(null);
+        });
+    }, LOOKUP_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [api, code]);
 
   const describe = (caught: unknown): string =>
     caught instanceof ApiError ? caught.message : 'Could not reach the server. Try again.';
@@ -93,6 +135,8 @@ export const Join = ({
 
   return (
     <Column>
+      <WelcomeBrief round1Seconds={round1Seconds} />
+
       <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '30px', margin: 0 }}>Join the round</h2>
       <p style={{ margin: 0, opacity: 0.72 }}>One device per trio. Pick a trio name your table agrees on.</p>
 

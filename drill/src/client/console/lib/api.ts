@@ -23,6 +23,24 @@ export interface PresenterState {
   lateJoinOpen: boolean;
 }
 
+/** POST /sessions body (§10.1) — all six required; nothing here has a default. */
+export interface CreateSessionInput {
+  round1Seconds: number;
+  round2Seconds: number;
+  round1ScenarioIds: string[];
+  round2ScenarioId: string;
+  round1CoachBudget: number;
+  round2CoachBudget: number;
+}
+
+/** §10.1. `presenterKey` is returned once and cannot be retrieved afterwards. */
+export interface CreatedSession {
+  sessionId: string;
+  joinCode: string;
+  presenterKey: string;
+  presenterToken: string;
+}
+
 export interface SessionSummary {
   sessionId: string;
   phase: string;
@@ -60,6 +78,14 @@ export interface ComparisonView {
 }
 
 export class ConsoleApi extends HttpClient {
+  /**
+   * §10.1 — unauthenticated, because there is no session yet to hold a credential.
+   * Returns the presenter key once; see screens/Handover for what is done with it.
+   */
+  createSession(input: CreateSessionInput): Promise<CreatedSession> {
+    return this.request('POST', '/sessions', input, false);
+  }
+
   /** Turns the key in the console URL into a bearer token (§10.1). */
   presenterToken(sessionId: string, presenterKey: string): Promise<{ presenterToken: string }> {
     return this.request('POST', `/sessions/${sessionId}/presenter-token`, { presenterKey }, false);

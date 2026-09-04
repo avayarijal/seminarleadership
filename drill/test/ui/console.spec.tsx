@@ -3,8 +3,18 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { App } from '../../src/client/console/App';
 import { Chart } from '../../src/client/console/screens/Chart';
 import { ConsoleApi, type PresenterState } from '../../src/client/console/lib/api';
-import { allTriosIn, credentialsFromUrl, formatRemaining, isUrgent } from '../../src/client/console/lib/entry';
+import {
+  allTriosIn,
+  consoleEntryFromUrl,
+  consoleUrl,
+  credentialsFromUrl,
+  formatRemaining,
+  isUrgent,
+  participantJoinUrl,
+} from '../../src/client/console/lib/entry';
 import { REHEARSAL, SEMINAR } from '../../src/client/console/lib/presets';
+import { joinCodeFromUrl } from '../../src/client/participant/lib/entry';
+import { encode } from 'uqr';
 
 const presenter = (over: Partial<PresenterState> = {}): PresenterState => ({
   joinCode: 'QMRT4',
@@ -357,8 +367,15 @@ describe('the round-length presets (follow-up 1)', () => {
   });
 
   it('labels the seminar preset in minutes, as the run sheet reads', () => {
-    expect(SEMINAR).toEqual({ round1Seconds: 480, round2Seconds: 360 });
-    expect(REHEARSAL).toEqual({ round1Seconds: 90, round2Seconds: 60 });
+    expect(SEMINAR.round1Seconds).toBe(480);
+    expect(SEMINAR.round2Seconds).toBe(360);
+    expect(REHEARSAL.round1Seconds).toBe(90);
+    expect(REHEARSAL.round2Seconds).toBe(60);
+    // Setup fills all four of its fields from a preset, so the budgets travel with them.
+    expect(SEMINAR.round1CoachBudget).toBe(4);
+    expect(SEMINAR.round2CoachBudget).toBe(3);
+    expect(REHEARSAL.round1CoachBudget).toBe(4);
+    expect(REHEARSAL.round2CoachBudget).toBe(3);
   });
 });
 
@@ -381,5 +398,237 @@ describe('the console helpers', () => {
     expect(formatRemaining(1_480_000, 1_000_000)).toBe('8:00');
     expect(isUrgent(1_000_000, 1_480_000, 1_384_000)).toBe(true);
     expect(isUrgent(1_000_000, 1_480_000, 1_100_000)).toBe(false);
+  });
+});
+
+/* -- Phase 15 ------------------------------------------------------------- */
+
+/**
+ * A console with nothing in its URL. The API answers POST /sessions and nothing else
+ * until a session exists.
+ */
+const setupConsole = (created?: Partial<{ sessionId: string; joinCode: string; presenterKey: string; presenterToken: string }>) => {
+  const session = {
+    sessionId: 'sess-1',
+    joinCode: 'QMRT4',
+    presenterKey: 'k'.repeat(32),
+    presenterToken: 'tok.sig',
+    ...created,
+  };
+  const { api, calls } = consoleApi((call) => {
+    if (call.method === 'POST' && call.path.endsWith('/sessions')) return { status: 201, body: session };
+    if (call.path.endsWith('/presenter-token')) return { status: 200, body: { presenterToken: 'tok.sig' } };
+    if (call.path.endsWith('/presenter')) {
+      return { status: 200, body: presenter({ joinCode: session.joinCode, expectedTrioCount: 0 }) };
+    }
+    return { status: 200, body: {} };
+  });
+  render(<App api={api} search="" />);
+  return { calls, session };
+};
+
+describe('/console setup (§10.1)', () => {
+  it('shows setup, not a refusal, when the URL carries no session', async () => {
+    setupConsole();
+    expect(await screen.findByText('New session')).toBeTruthy();
+    expect(screen.queryByText('Console unavailable')).toBeNull();
+    expect(screen.queryByText('Lobby')).toBeNull();
+  });
+
+  it('creates a session with the values in the fields, and the four real scenario ids', async () => {
+    const { calls } = setupConsole();
+    await screen.findByText('New session');
+
+    fireEvent.change(screen.getByLabelText('Round 1 (seconds)'), { target: { value: '300' } });
+    fireEvent.change(screen.getByLabelText('Round 2 (seconds)'), { target: { value: '240' } });
+    fireEvent.change(screen.getByLabelText('Round 1 coach messages per trio'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Round 2 coach messages per trio'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create session' }));
+
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
+    const create = calls.find((call) => call.method === 'POST' && call.path.endsWith('/sessions'));
+
+    expect(create?.body).toEqual({
+      round1Seconds: 300,
+      round2Seconds: 240,
+      round1CoachBudget: 5,
+      round2CoachBudget: 2,
+      round1ScenarioIds: ['korimako', 'kereru', 'kokako'],
+      round2ScenarioId: 'rimu',
+    });
+  });
+
+  it('prefills from a preset, and sends what the preset put in the fields', async () => {
+    const { calls } = setupConsole();
+    await screen.findByText('New session');
+
+    expect((screen.getByLabelText('Round 1 (seconds)') as HTMLInputElement).value).toBe('480');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rehearsal — 90s and 60s' }));
+    expect((screen.getByLabelText('Round 1 (seconds)') as HTMLInputElement).value).toBe('90');
+    expect((screen.getByLabelText('Round 2 (seconds)') as HTMLInputElement).value).toBe('60');
+    expect((screen.getByLabelText('Round 1 coach messages per trio') as HTMLInputElement).value).toBe('4');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create session' }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
+
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      round1Seconds: 90,
+      round2Seconds: 60,
+      round1CoachBudget: 4,
+      round2CoachBudget: 3,
+    });
+  });
+
+  it('offers no scenario choice — §11 deals them', async () => {
+    setupConsole();
+    await screen.findByText('New session');
+
+    const body = document.body.textContent ?? '';
+    expect(body).not.toMatch(/Korimako|Kererū|Kereru|Kōkako|Kokako|Rimu/i);
+    expect(document.querySelectorAll('select').length).toBe(0);
+  });
+
+  it('refuses to create on a field that is not a positive whole number', async () => {
+    const { calls } = setupConsole();
+    await screen.findByText('New session');
+
+    fireEvent.change(screen.getByLabelText('Round 2 (seconds)'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create session' }));
+
+    expect(await screen.findByText(/Every field needs a whole number/)).toBeTruthy();
+    expect(calls.some((call) => call.method === 'POST' && call.path.endsWith('/sessions'))).toBe(false);
+  });
+});
+
+describe('the presenter-key handover (§10.1)', () => {
+  const create = async () => {
+    const made = setupConsole();
+    await screen.findByText('New session');
+    fireEvent.click(screen.getByRole('button', { name: 'Create session' }));
+    await screen.findByText('Save this link now');
+    return made;
+  };
+
+  it('does not drop into the lobby — it shows the link, once', async () => {
+    await create();
+
+    expect(screen.queryByText('Lobby')).toBeNull();
+    const url = document.querySelector('[data-console-url]') as HTMLTextAreaElement;
+    expect(url.value).toContain('/console?s=sess-1&k=' + 'k'.repeat(32));
+    expect(url.readOnly).toBe(true);
+    expect(screen.getByText(/shown once and cannot be recovered/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
+  });
+
+  it('cannot be skipped: continuing is disabled until it is confirmed', async () => {
+    await create();
+
+    const advance = screen.getByRole('button', { name: 'Continue to the lobby' });
+    expect(advance).toHaveProperty('disabled', true);
+
+    // A timer must not do it either — the only thing that advances is the confirmation.
+    fireEvent.click(advance);
+    expect(screen.queryByText('Lobby')).toBeNull();
+
+    fireEvent.click(document.querySelector('[data-handover-confirm]') as HTMLInputElement);
+    expect(screen.getByRole('button', { name: 'Continue to the lobby' })).toHaveProperty('disabled', false);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to the lobby' }));
+
+    expect(await screen.findByText('Lobby')).toBeTruthy();
+  });
+
+  it('puts the link in the address bar as soon as the session exists', async () => {
+    await create();
+    expect(globalThis.location.search).toBe(`?s=sess-1&k=${'k'.repeat(32)}`);
+  });
+});
+
+describe('the lobby QR code', () => {
+  it('encodes a URL that resolves to the join screen with the code prefilled', async () => {
+    mounted(presenter({ joinCode: 'QMRT4' }));
+    await screen.findByText('Lobby');
+
+    const qr = document.querySelector('[data-join-qr]') as SVGElement;
+    const encoded = qr.getAttribute('data-qr-url') as string;
+
+    // Built from the browser's own origin, so it is right locally and deployed.
+    expect(encoded.startsWith(globalThis.location.origin)).toBe(true);
+
+    const url = new URL(encoded);
+    expect(url.pathname).toBe('/join');
+    // The participant bundle reads exactly this parameter into its join field.
+    expect(joinCodeFromUrl(url.search)).toBe('QMRT4');
+
+    // A drawn symbol, not an empty box.
+    expect(qr.querySelectorAll('rect').length).toBeGreaterThan(10);
+  });
+
+  /**
+   * The encoder is uqr's; the drawing is ours. This checks the part we wrote — that the
+   * rects put back exactly the matrix that was encoded, with no row dropped and no run
+   * off by one. A QR that is wrong by a single module does not scan.
+   */
+  it('draws the encoded matrix exactly, module for module', async () => {
+    mounted(presenter({ joinCode: 'QMRT4' }));
+    await screen.findByText('Lobby');
+
+    const qr = document.querySelector('[data-join-qr]') as SVGElement;
+    const expected = encode(qr.getAttribute('data-qr-url') as string, { ecc: 'M', border: 4 });
+
+    const box = (qr.getAttribute('viewBox') as string).split(' ').map(Number);
+    expect(box).toEqual([0, 0, expected.size, expected.size]);
+
+    const drawn = Array.from({ length: expected.size }, () => new Array<boolean>(expected.size).fill(false));
+    for (const rect of Array.from(qr.querySelectorAll('rect'))) {
+      const x = Number(rect.getAttribute('x'));
+      const y = Number(rect.getAttribute('y'));
+      const width = Number(rect.getAttribute('width'));
+      expect(Number(rect.getAttribute('height'))).toBe(1);
+      for (let i = 0; i < width; i++) (drawn[y] as boolean[])[x + i] = true;
+    }
+
+    expect(drawn).toEqual(expected.data.map((row) => row.map(Boolean)));
+    // The quiet zone the specification requires, or scanners will not find the symbol.
+    expect((expected.data[0] as boolean[]).every((module) => !module)).toBe(true);
+  });
+
+  it('sits beside the join code rather than replacing it', async () => {
+    mounted(presenter({ joinCode: 'QMRT4' }));
+    await screen.findByText('Lobby');
+
+    expect((document.querySelector('[data-join-code]') as HTMLElement).textContent).toBe('QMRT4');
+    expect(document.querySelector('[data-join-qr]')).toBeTruthy();
+  });
+
+  it('reaches no network to draw it', async () => {
+    const { calls } = mounted(presenter({ joinCode: 'QMRT4' }));
+    await screen.findByText('Lobby');
+
+    expect(document.querySelector('[data-join-qr]')).toBeTruthy();
+    expect(calls.every((call) => call.path.startsWith('/sessions'))).toBe(true);
+    expect(document.querySelectorAll('script[src], img[src], link[href]').length).toBe(0);
+  });
+});
+
+describe('where a console URL leads (§10.1)', () => {
+  it('separates a fresh start from a link that lost half of itself', () => {
+    expect(consoleEntryFromUrl('')).toEqual({ kind: 'setup' });
+    expect(consoleEntryFromUrl('?')).toEqual({ kind: 'setup' });
+    expect(consoleEntryFromUrl('?s=abc')).toEqual({ kind: 'incomplete' });
+    expect(consoleEntryFromUrl('?k=key')).toEqual({ kind: 'incomplete' });
+    expect(consoleEntryFromUrl('?s=abc&k=key')).toEqual({
+      kind: 'session',
+      credentials: { sessionId: 'abc', presenterKey: 'key' },
+    });
+  });
+
+  it('builds both URLs from an origin it is given, never a hardcoded host', () => {
+    expect(consoleUrl('https://drill.example.workers.dev', { sessionId: 'abc', presenterKey: 'key' })).toBe(
+      'https://drill.example.workers.dev/console?s=abc&k=key',
+    );
+    expect(participantJoinUrl('https://drill.example.workers.dev', 'QMRT4')).toBe(
+      'https://drill.example.workers.dev/join?c=QMRT4',
+    );
   });
 });
