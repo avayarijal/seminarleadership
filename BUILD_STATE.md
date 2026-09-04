@@ -1,0 +1,133 @@
+# Build state — Verification Drill
+
+**Where the build has got to.** Updated after every phase.
+
+`VERIFICATION_DRILL_SPEC.md` describes *what is being built* and changes rarely: a contract,
+a decision, a guardrail. This file describes *where the build has got to* and changes every
+phase. They are kept apart so that progress updates — which are constant — stop churning the
+northstar, which should be stable enough that a diff against it means something. Anything
+that appears in both will diverge; where this file needs a specification fact, it points at
+the section rather than restating it.
+
+Both files are edited **in this repository and nowhere else**. A version cut from a copy held
+elsewhere has already caused two sections to go missing once (spec 1.8.1).
+
+---
+
+## Current state
+
+**Phase 16 is complete.** `005c87d` · specification at 1.8.1 (`c431adc`).
+
+422 tests pass across 31 files, in two Vitest projects — `worker` (the Durable Object, the API
+and the pure client modules, in the real Workers runtime) and `ui` (React screens in jsdom,
+plus every test that touches the filesystem). `npm run typecheck` and `npm run build:client`
+are clean.
+
+**Nothing is deployed.** The Worker has never been pushed to Cloudflare and the Gemini secret
+has never been set. DEPLOY.md is written and unrehearsed — the first deploy will be the first
+time those commands have been run.
+
+**What is left:** deploy (DEPLOY.md), then a full two-round rehearsal on the venue's wifi with
+someone else driving. The rehearsal is the highest-value hour remaining and is not optional;
+it is also the only real test of the round lengths, which are still estimates (B11).
+
+Phase numbers below are the specification's, not a sequence — the build did not run in
+numeric order. Realtime (5) landed after the audit agent (9); the charts (14) before the
+guardrail sweep (10). Each was pulled forward when the thing it depended on became real.
+
+---
+
+## What each phase delivered
+
+| Phase | Delivered | Commits |
+|---|---|---|
+| **0. Scaffold** | Repository layout, `.gitignore`, README; repository set private (B14) | `ddc934f`, `51849e5` |
+| **2a/2b. Schema and lifecycle** | Worker, `SessionObject` on SQLite, six tables, phase transitions, scenario dealing, alarm auto-submit, signed tokens | `f576d4b`, `c156013` |
+| **2c. HTTP routes** | §10 endpoints wired, bearer-token auth, error mapping | `ac3545e` |
+| **2d. Flag CRUD** | Four flag endpoints, per-trio scoping, evidence-optional writes, read/write gate split, one write path for submit | `3c3306a`, `8e363c9`, `94f30a9` |
+| **3. Content** | Four scenarios as typed modules, load-time validator, documents endpoint | `b92128e` |
+| **—. Design system** | Organic tokens and components; Google Fonts import removed, fonts self-hosted | `94ef1a2`, `aaaf654` |
+| **6a. Participant shell** | Vite, two bundles, phase guard, join/waiting/locked | `c21606b` |
+| **6b. Drill screen** | Documents, tap-to-flag, catch list, coach panel, countdown, submit; flags anchored to their memo sentence | `1d2e534`, `ec1c209` |
+| **7. Console** | Lobby, live and chart screens; projection-safe payload; copy written for the room | `09d167f`, `696f81d`, `1aa6708` |
+| **8. Coach** | Live Gemini coach, structural document isolation, graceful 503 that costs no budget | `4373c1c`, `263fd2d` |
+| **9. Audit agent** | Gemini categorisation with computed scoring; audit queue persisted across eviction | `c2f3a18`, `8be959a` |
+| **6c. Report and reveal** | Both post-round screens; corrected memos loaded; ground truths name both halves of an overlapping sentence | `1e9e364`, `d67830c` |
+| **5. Realtime** | WebSockets in the Durable Object with hibernation, replacing polling | `0110583` |
+| **14. Charts** | Aggregate and comparison charts; chart re-reads on socket events | `b53e365`, `4640ddc` |
+| **10. Guardrails** | G1–G9 each enforced by an explicit test | `4a48280` |
+| **11. Deploy prep** | Worker named `verification-drill`; DEPLOY.md written | `5970159` |
+| **15. Setup, QR, brief** | Console setup screen, unrecoverable-key handover, lobby QR (`uqr`), welcome brief on `/join` | `23b953d`, `220333c` |
+| **16. Wide layout, join link** | `/drill` side-by-side above 900px in CSS only; copyable and openable join link with a localhost warning | `005c87d` |
+
+---
+
+## Open items that block work
+
+Carried by reference from the specification's §4, which is where they are maintained. Do not
+restate their content here — it will drift.
+
+- **§4.1 — blocks the build.** B1 (Rimu's two true claims and the +1/0/−1 scoring rule) and
+  B2 (tag every claim with a §15 error type). Until B2 lands, chart bars cannot merge across
+  scenarios, so §14's debrief charts are built but not yet trustworthy on real content.
+- **§4.2 — shapes the seminar.** B11 (walk the run sheet; confirm round lengths and coach
+  budgets) is the one that touches the build, because D23's numbers are still estimates. B4
+  and B5 are content-only.
+- **§4.3 — website and administration.** None of these gate the drill itself.
+
+---
+
+## Known gaps and deliberate limitations
+
+Each is a thing that will not be fixed before delivery, with the reason it is acceptable.
+
+**A resize across 900px does not preserve scroll position.** Below the breakpoint the window
+scrolls; above it, each document column scrolls on its own. Crossing changes which element
+holds the offset, so the view jumps to the top. Every piece of *state* survives — an open flag
+form keeps its text, flags, the chosen tab and the coach transcript are all untouched, and a
+test asserts the form's textarea is literally the same DOM node afterwards. Preserving the
+offset too would mean observing the resize in JavaScript, which is exactly the device-detection
+the layout is built to avoid (D28). Acceptable because a trio resizes its window approximately
+never; the case this protects is a laptop dying and a phone taking over, which is a fresh page
+load in any event.
+
+**The welcome brief can state a stale round length.** `/join` reads `round1Seconds` from the
+by-code lookup at the moment the code resolves (§10.2). If a presenter then changes the round
+length in the lobby, a device already sitting on `/join` keeps showing the old figure until it
+reloads; devices joining after the change get the new one. Acceptable because the window is a
+few seconds wide, the screen is replaced the moment the round starts, and the clock a trio
+actually works to comes from `endsAt` on its own state (G5) — which is always right.
+
+**The chart needed reopening to pick up a late report.** Fixed in `4640ddc`: the console bumps
+a revision on every realtime event and the open chart re-reads its counts, saying so on screen
+when a report arrived after it opened. Recorded because the failure was invisible — a projected
+chart that is quietly one report stale looks exactly like a correct one.
+
+**Round lengths and coach budgets are estimates.** D23's 480/360 and 4/3 have never been run
+against a real room. They are session parameters with no defaults baked into code, so B11 can
+change them without a deploy; the risk is that the run sheet is wrong, not that the software
+is.
+
+**The coach can fail silently in the sense that matters.** A missing or exhausted Gemini key
+produces a drill that works perfectly and answers 503 to every coach message — a designed
+degraded mode (§13.4), which is why it does not look broken. DEPLOY.md's morning check exists
+solely to catch this; it is the one component that cannot be verified by looking at the screen.
+
+---
+
+## Schema changes since the content phase — read before reusing a session
+
+**Two schema changes have landed since Phase 3.** There is no migration path, deliberately
+(§8.7): the schema is applied with `CREATE TABLE IF NOT EXISTS` and a Durable Object created
+before a change simply lacks the columns.
+
+- `ec1c209` added `memoSpanPara` and `memoSpanSentence` to `flags`, so a tapped sentence stays
+  marked after a trio rewords its claim.
+- `8be959a` added `auditOwed` to trio rounds, so an audit survives the object being evicted
+  mid-generation.
+
+**Create a fresh session on the day. Never reuse one from testing.** A session created before
+those commits will fail in ways that look like application bugs rather than missing columns,
+and it will fail in front of the room. This is not a defect to fix — a session lives about
+thirty minutes and holds no durable data, which is what makes abandoning it the right answer.
+DEPLOY.md's morning check already says to throw its test session away; this is why.

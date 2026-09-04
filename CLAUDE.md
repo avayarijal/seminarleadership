@@ -95,6 +95,12 @@ require a code change.
 
 ## How to work
 
+**Two documents, different jobs.** `VERIFICATION_DRILL_SPEC.md` is what is being built and
+changes rarely. `BUILD_STATE.md` is where the build has got to and changes every phase. Update
+the state file after each phase; touch the specification only when a decision or a contract
+actually changes. Both are edited in this repository and nowhere else — a version cut from a
+copy held elsewhere has already caused sections to go missing once.
+
 **Never reason from absent information.** If you haven't read a file, don't assume what's
 in it — read it or ask. If a spec section is ambiguous or contradicts something you've
 seen, say so before building rather than picking an interpretation.

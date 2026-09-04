@@ -19,8 +19,9 @@ build prompts, context requests, schema files, test plans — derives from it.
 Where any other document disagrees with this one, this one wins. One exception: the **front-end
 prototype** (§1.4) is authoritative for visual design, on-screen wording, and interaction detail.
 
-It is also the project tracker. §3 records every decision. §4 records what is open and on whom. §18
-records build progress.
+It is also the project register. §3 records every decision. §4 records what is open and on whom.
+Build progress is **not** here: it lives in `BUILD_STATE.md`, which changes every phase while this
+document should not (§18).
 
 **On rigour.** This is a graded university assignment, not a client deliverable. The group is
 assessed on the strength of its argument and the quality of the classroom experience, not on
@@ -1143,33 +1144,24 @@ because the room has already invested. The paper fallback must cover both rounds
 
 ---
 
-## 18. Build progress tracker
+## 18. Build progress
 
-| Phase | Contents | Gated by | Status |
-|---|---|---|---|
-| **0. Scaffold** | `.gitignore`, `/docs`, `/content`, `/drill`, README. Repository set to private (B14) | — | ✅ Done — `ddc934f`, `51849e5` |
-| **1. Specification check** | Group confirms the run sheet (B11) and the scoring rule (B1). Not a gate on Phase 2 — round lengths and budgets are session parameters with no defaults baked in | — | ☐ Open, not blocking |
-| **2a. Schema and object skeleton** | Worker, `SessionObject` with SQLite storage, six tables, types | — | ✅ Done — `f576d4b` |
-| **2b. Session lifecycle** | Phase transitions, scenario dealing, alarm auto-submit, signed tokens, 58 tests | 2a | ✅ Done — `f576d4b`, `c156013` |
-| **2c. HTTP routes** | §10 endpoints wired, token auth, error mapping | 2b | ✅ Done — `ac3545e` |
-| **2d. Flag CRUD** | Four flag endpoints, per-trio scoping, evidence-optional validation, read/write gate split, one write path for submit | 2c | ✅ Done — `3c3306a`, `8e363c9`, `94f30a9` |
-| **3. Content** | Four scenarios as modules, validator, documents endpoint | 2d | ✅ Done — `b92128e` |
-| **6a. Participant shell** | Vite, two bundles, phase guard, join/waiting/locked, temporary polling | 3 | ✅ Done |
-| **6b. Drill screen** | Documents, tap-to-flag, catch list, coach panel, countdown, submit | 6a | ☐ Next |
-| **3. Content loading** | Four scenarios normalised, error types tagged, seeded | Phase 2, B1, B2 | ☐ Not started |
-| **4. API** | All endpoints in §10, mutation guards, token separation | Phase 2 | ☐ Not started |
-| **5. Realtime** | WebSockets in the Durable Object; session and trio channels | Phase 4 | ☐ Not started |
-| **6. Participant client** | Six routes, phase guard, flag editing, tap-to-flag, countdown, round transition | Phase 5 | ☐ Not started |
-| **7. Console client** | Three routes, projection-safe payload, both charts, four controls | Phase 5 | ☐ Not started |
-| **8. Coach** | Gemini integration, system prompt, timeout, fallback | Phase 4 | ☐ Not started |
-| **9. Audit agent** | Gemini integration, resolution rules, report shape | Phase 3 | ☐ Not started |
-| **10. Guardrail tests** | G1 to G9 as passing tests | Phases 4–9 | ☐ Not started |
-| **11. Deploy** | Worker deployed, secret set, QR code generated. Website deployed separately on Cloudflare Pages | Phase 10 | ☐ Not started |
-| **12. Rehearsal** | A full two-round run on the venue's wifi, on both a laptop and a phone, with someone else driving | Phase 11 | ☐ Not started |
+**Moved to `BUILD_STATE.md`, at the repository root.** It holds the current phase, what each
+phase delivered with its commits, the known gaps and deliberate limitations, and the schema-change
+warning about reusing a session created during testing.
 
-**Phase 12 is not optional.** It is the highest-value hour in the schedule and must sit far enough
-before delivery that a failure is recoverable. With two rounds it also serves as the timing check
-for B11.
+The split is deliberate. This document describes what is being built and changes rarely; the state
+file describes where the build has got to and changes every phase, and a tracker living here meant
+every progress update churned the northstar. The tracker that used to sit in this section had also
+gone stale in the way duplicated state always does — it listed phases as not started that had
+shipped weeks earlier.
+
+Nothing about progress is restated here. A tracker in two places is a tracker that disagrees with
+itself.
+
+**Phase 12, the rehearsal, is not optional.** It is the highest-value hour in the schedule and must
+sit far enough before delivery that a failure is recoverable. With two rounds it also serves as the
+timing check for B11.
 
 ---
 
