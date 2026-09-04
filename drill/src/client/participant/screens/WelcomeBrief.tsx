@@ -27,8 +27,12 @@ export const describeRoundLength = (seconds: number): string => {
 
 export const BRIEF = {
   heading: 'Before you join',
-  trio:
-    'You work as a trio, sharing one device. Sit where all three of you can see the screen — the reading is the work, and one person doing it alone is slower than three doing it together.',
+  // Just the instruction. An earlier draft went on to advise sitting where all three
+  // could see the screen, because three readers beat one — and it was cut twice over.
+  // How to divide the work is the coach's to suggest (§13.3), and a screen that has
+  // already said it takes the suggestion away from the coach. It is also not reliably
+  // true: three people around one phone can be slower than one person reading it.
+  trio: 'You work as a trio, sharing one device.',
   documents:
     'When the round starts you will be given two documents: a fact sheet about a business, and a memo an AI assistant drafted from that fact sheet and nothing else.',
   job:
