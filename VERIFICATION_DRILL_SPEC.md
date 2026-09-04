@@ -1,6 +1,6 @@
 # Verification Drill — System Specification and Project Tracker
 
-**Version:** 1.8
+**Version:** 1.8.1
 **Date:** 1 September 2026
 **Document owner:** Avaya Rijal (architect and business analyst for the software build)
 **Course:** DIGIB558 — Contemporary Issues in Digital Business, University of Waikato
@@ -659,11 +659,20 @@ memo if a device fails.
 
 | Method | Path | Body | Returns | Errors |
 |---|---|---|---|---|
-| GET | `/sessions/by-code/:joinCode` | — | `{sessionId, phase, round}` | 404 |
+| GET | `/sessions/by-code/:joinCode` | — | `{sessionId, phase, round, round1Seconds}` | 404 |
 | POST | `/sessions/:id/trios` | `{name}` | `{trioId, trioToken, resumeCode}` | 409 enrolment closed, 422 name empty or duplicate |
 | POST | `/sessions/:id/trios/resume` | `{resumeCode}` | `{trioId, trioToken}` | 404 unknown code |
 
 The join lookup returns **no scenario name**, because the scenario is assigned at start, not chosen.
+
+**`round1Seconds` on the join lookup.** The welcome brief on `/join` tells a trio how long it has
+before it joins, and the round length is session data (D23) — the alternative was for the brief to
+hardcode eight minutes and be wrong at every rehearsal, or to say nothing and leave a timed exercise
+looking untimed until the clock appeared. It is not answer data: it describes the clock, not the
+documents, the claims or anyone's flags, and a participant hears it read aloud in the introduction
+anyway. It is the round-1 length specifically, because this endpoint is reached before enrolment and
+the brief is a round-1 screen; a trio joining late in round 2 reads its clock from `endsAt` on the
+trio state (§10.3), not from here.
 
 ### 10.3 Trio endpoints
 
@@ -808,7 +817,23 @@ resolveParticipantRoute(session, trio, trioRound):
 | Bundle | Routes |
 |---|---|
 | participant | `/join` `/waiting` `/drill` `/locked` `/report` `/reveal` |
-| console | `/console/lobby` `/console/live` `/console/chart` |
+| console | `/console/setup` `/console/handover` `/console/lobby` `/console/live` `/console/chart` |
+
+**`/console/setup` and `/console/handover`** are the two screens before a session exists, and they
+are chosen by the URL rather than by the phase — the phase guard has nothing to read until there is
+a session. A bare `/console`, with neither `s` nor `k`, is setup: four fields, the two presets, and
+the four scenario ids sent as data. A `/console` carrying one of the two parameters and not the
+other is a saved link that lost half of itself, and still refuses — offering to create a second
+session would be the wrong answer to a first one that already exists.
+
+Creating does not enter the lobby. `/console/handover` shows the console URL, says in those words
+that the presenter key is shown once and cannot be recovered, and waits for an explicit
+confirmation — not a timer, not a link someone can click past. The URL is also written to the
+address bar as soon as the session exists, so a reload on that screen cannot be the thing that
+destroys the only copy of the key; the confirmation still gates the lobby.
+
+Neither screen weakens G8. Setup sends scenario **ids**, which are not answer data, and the console
+bundle still contains no module capable of rendering a flag, a score, a claim id or a ground truth.
 
 The same six participant routes serve both rounds. `round_started` moves every device from
 `/report` or `/reveal` back to `/drill` with the new memo, which is why the guard reads the round.
@@ -816,6 +841,11 @@ The same six participant routes serve both rounds. `round_started` moves every d
 `/drill` is the only screen holding local state: an unsaved flag form, the tapped sentence, chat
 scroll, the open document tab, and a countdown derived from the server's end time. None survives a
 reload and none needs to.
+
+The open document tab is local state that above 900px nothing honours until the window narrows
+again (D28). It is still held, and still correct: the wide layout shows both documents and has
+nothing to switch, so a window dragged back below the breakpoint returns the trio to the document
+it was reading rather than to a default.
 
 **Flags are written immediately and reconciled from the server. The coach budget is the opposite** —
 never assumed, decremented only when the server replies (D12, G4). A double-tap silently spending
@@ -1181,6 +1211,7 @@ wrong and must be taken from this document instead:
 |---|---|---|
 | 1.0 | 1 Sep 2026 | Initial. Supersedes the three earlier backend documents (§1.5) |
 | 1.1 | 1 Sep 2026 | Rewritten to be self-contained: project context, glossary, verification record. No specification changes |
+| 1.8.1 | 3 Sep 2026 | Restored §10.2's round1Seconds and §12's setup and handover routes, lost when v1.8 was authored from a copy of v1.7 rather than from the repository's own file. The repository file is the source of truth; versions are cut from it, not from a copy held elsewhere |
 | 1.8 | 3 Sep 2026 | **Device assumption corrected.** §2 said trios used "one device, usually a phone", and the participant client was built to a 560px column on that basis. The class is being asked to bring laptops, and the planning assumption is now a mix. Added §2.4 and D28: one page, two layouts, switched on width — wide shows the fact sheet and the memo side by side, narrow keeps the tabs already built. Both are first-class, because a trio whose laptop fails rejoins on a phone (D6) and must land on a usable screen |
 | 1.7 | 2 Sep 2026 | **Flag persistence simplified.** D10 changes from continuous autosave to save-on-press: a flag exists once saved, and may be saved with a claim and no evidence yet. Text in an open form is not captured at 0:00 - an unsaved fragment grades as Unevidenced and scores nothing, so capturing it bought a worse report for real complexity. Nothing already built on the server changes: empty evidence is still stored, still editable, still refused on deliberate submit (§10.4). Design system added with self-hosted fonts. Tracker: Phases 3 and 6a complete |
 | 1.6 | 2 Sep 2026 | **API contract corrections after Phases 2c and 2d.** Added §10.4, the single statement of where the evidence rule lives — v1.5 said empty evidence was a 422 on flag *create*, which contradicted §8.5 and D10; the rule now sits on deliberate submit only, with the timer path exempt. Added §8.3a: reads are allowed after submit, writes are not. Added a note in §9 that the alarm delegates to the submit method rather than writing directly, and why that is load-bearing. Error contract widened to `{code, message, flagIds?}`. `POST /sessions` now shows all six parameters as required. `PATCH /sessions/:id` response shape defined. `start` returns `trioId` and `scenarioId` in assignments. Timer submits coalesce into one `submission_count_changed`. Build tracker: 2c and 2d complete |
