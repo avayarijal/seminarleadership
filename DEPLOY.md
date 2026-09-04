@@ -43,6 +43,8 @@ npx wrangler whoami
 npm run build:client
 
 # 3. Last check before anything leaves the machine.
+#    A healthy run is 422 tests across 31 files. Read the count, not the colour:
+#    a suite that collected only half its files also finishes green.
 npm run typecheck && npx vitest run
 npx wrangler deploy --dry-run
 
@@ -77,6 +79,15 @@ npx wrangler deploy
 
 The secret persists across deploys. You set it once.
 
+**`--dry-run` is dropped here deliberately, not by omission.** On a first deploy it is worth
+the ten seconds because it is the last chance to catch a Worker whose bindings do not
+resolve — and a Durable Object namespace created wrongly cannot be repaired, only deleted.
+Afterwards the bindings are known good and unchanged, and `wrangler deploy` performs the
+same bundle and validation before it uploads anything. Add it back the moment you touch
+`wrangler.jsonc`.
+
+A healthy test run here is the same 422 across 31 files.
+
 ---
 
 ## The morning of delivery
@@ -85,8 +96,16 @@ This is the standing action from §6.3. It takes two minutes and it is not optio
 deployment has been sitting unattended for weeks, and the Gemini key can expire or run out
 of funding without anything here changing.
 
-1. **Load the URL** on a phone, not just a laptop. `https://verification-drill.<subdomain>.workers.dev`
-   should show the join screen.
+1. **Load the URL on both a laptop and a phone.** `https://verification-drill.<subdomain>.workers.dev`
+   should show the join screen on each.
+
+   These are two layouts, not one layout at two sizes (D28, §2.4). Above 900px the drill
+   screen puts the fact sheet and the memo **side by side**, with the catch list under the
+   memo and the coach in its own column; below it they are **A/B tabs** in a single column.
+   The switch is made in CSS and nothing about it can be checked from the join screen, so
+   this step is only half done until a round is running — see step 5. Check the laptop
+   first: it is what most of the room will be on, and an earlier version of this document
+   had you check the phone and skip it.
 
 2. **Create a session** by opening `https://verification-drill.<subdomain>.workers.dev/console`
    with nothing after it — **the deployed URL, not `localhost`**. The lobby's QR code and
@@ -117,22 +136,61 @@ of funding without anything here changing.
           "round1CoachBudget":4,"round2CoachBudget":3}'
    ```
 
-3. **Check the QR code on the lobby.** It is generated in the browser from the address
-   the console is being served from, so there is nothing to configure — but scan it once
-   with a phone, from roughly where the back row will sit. It should land on the join
-   screen with the code already filled in. Some phones will not scan it at all; the
-   five-character join code beside it is their way in, and it is on the screen for that
-   reason.
+3. **Check all three ways into the session.** The lobby offers the join code, a QR code
+   and a copyable link, and they fail differently — the code survives a washed-out
+   projector but not a mishearing, the QR survives a mishearing but not a camera that will
+   not focus, and the link survives both but has to be sent rather than seen. All three are
+   built from the same address, so checking two of them checks the third.
 
-4. **Join as a trio and send one coach message.** This is the check that matters. The
-   coach is the only part of the system that can fail *quietly*: everything else either
-   works or visibly does not. A coach that answers is a Gemini key that is valid, funded,
-   and reachable from Cloudflare's network this morning.
+   - **Scan the QR once**, with a phone, from roughly where the back row will sit. It
+     should land on the join screen with the code already filled in.
+   - **Click the join link once.** It opens a participant view in a new tab. This is the
+     route that survives a camera that will not focus, and it is the one you will paste
+     into a group chat if scanning fails in the room.
 
-5. **Throw that session away.** Create the real one live, in front of the room. Nothing is
+   Some phones will not scan at all; the five-character code beside the QR is their way in,
+   and it is on the screen at that size for exactly that reason.
+
+4. **Stop if the localhost warning is showing.** If a terracotta line appears under the join
+   link saying this console is running on this machine, the session was created from the
+   wrong origin — the link and the QR both point at a laptop nobody else can reach.
+
+   **Close that session, open the console at the deployed address, and create a new one.**
+   Do not try to salvage it: the session is bound to the origin it was made from, and the
+   presenter's own click on that link works perfectly, which is what makes this the failure
+   most likely to reach the room. It is also the cheapest check on this page — one glance,
+   before anything is shared.
+
+5. **Join as a trio, work the drill screen, and send one coach message.** Start the round
+   from the console so there is something to look at, then:
+
+   - **On the laptop**, confirm the fact sheet and the memo are side by side, each
+     scrolling on its own, with the catch list under the memo and the coach in its own
+     column. Tap a sentence and confirm it stays marked.
+   - **On the phone**, confirm the A/B tabs, the single column and the fixed submit bar at
+     the foot of the screen. This is the layout a trio lands on when a laptop dies
+     mid-round (D6), so it is not a fallback anyone can afford to leave unchecked.
+   - **Send one coach message.** This is the check that matters. The coach is the only part
+     of the system that can fail *quietly*: everything else either works or visibly does
+     not. A coach that answers is a Gemini key that is valid, funded, and reachable from
+     Cloudflare's network this morning.
+
+6. **Throw that session away.** Create the real one live, in front of the room. Nothing is
    hardcoded to a date, and a session left running overnight is a session with a stale
    clock.
 
 If the coach 503s: check `npx wrangler secret list`, then check the key itself against the
 Gemini API. The drill still runs without a coach — trios lose the method help, not the
 exercise — so this is not a reason to cancel, but it is a reason to say so in the room.
+
+**If something fails and the screen does not say why:**
+
+```bash
+npx wrangler tail
+```
+
+Streams the deployed Worker's logs live. It is the only way to see a server-side error once
+this is running on Cloudflare rather than on your machine — unhandled errors are logged
+there and the caller is told nothing, deliberately, because participants read these
+messages. Leave it running in a second terminal and reproduce the problem. At 8am it is the
+difference between a diagnosis and a guess.
