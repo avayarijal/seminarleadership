@@ -56,15 +56,23 @@ export const SETUP = {
  * no release, with a room already in it. So the link is put on screen, said to be
  * unrecoverable in those words, and the way past it is a press rather than a timer.
  */
+/**
+ * The copy control's three words, shared by the handover screen and the lobby. Kept in
+ * one place because the failure line is the one a presenter reads when the clipboard is
+ * unavailable, and it must say the same thing wherever that happens.
+ */
+export const COPY_LINK = {
+  copy: 'Copy link',
+  copied: 'Copied',
+  copyFailed: 'Could not copy — select the link above and copy it by hand.',
+} as const;
+
 export const HANDOVER = {
   heading: 'Save this link now',
   lead: 'This is the console for the session you just created. It is shown once and cannot be recovered — not by us, not by anyone. If this tab closes without it saved, the session cannot be started or released, and there is no way to make it reachable again.',
   where:
     'Put it somewhere you can reach without this room’s wifi: a note on your phone, a message to the rest of the presenter team, a printed line in your run sheet.',
   urlLabel: 'Console link',
-  copy: 'Copy link',
-  copied: 'Copied',
-  copyFailed: 'Could not copy — select the link above and copy it by hand.',
   joinCodeLabel: 'Join code for this session',
   confirmLabel: 'I have saved this link somewhere I can reach it.',
   continue: 'Continue to the lobby',
@@ -76,6 +84,16 @@ export const LOBBY = {
   joinCodeLabel: 'Join code',
   joinCodeHelp: 'Scan the QR code, or type this on the join screen.',
   qrAlt: 'QR code to join this session',
+  // The third way in. A camera that will not focus and five characters misheard from
+  // the back of a room are both ordinary; a link that can be read out, messaged, or
+  // pasted into a chat is the route that does not depend on either.
+  joinLinkLabel: 'Or open this link',
+  joinLinkHelp: 'The same address the QR code holds. Send it to anyone whose camera will not scan.',
+  // Read at the moment the link is about to be shared, which is the only moment it can
+  // still be prevented. A localhost console opens its own link perfectly, so nothing on
+  // this screen would otherwise look wrong.
+  localOriginWarning:
+    'This console is running on this machine, so the link and the QR code both point at this machine. Nobody else can open them. Close this session, open the console at the deployed address, and create the session there before sharing anything.',
   triosIn: 'trios in',
   roundLengthHeading: 'Round length',
   round1Label: 'Round 1 (seconds)',

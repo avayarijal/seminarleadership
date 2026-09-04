@@ -3,8 +3,9 @@ import type { PresenterState } from '../lib/api';
 import { Column } from './Chrome';
 import { LOBBY } from '../copy';
 import { REHEARSAL, SEMINAR, type RoundPreset } from '../lib/presets';
-import { participantJoinUrl } from '../lib/entry';
+import { isLocalOrigin, participantJoinUrl } from '../lib/entry';
 import { JoinQr } from './JoinQr';
+import { CopyLink } from './CopyLink';
 
 /**
  * /console/lobby — the screen the room looks at before anything starts.
@@ -16,6 +17,15 @@ import { JoinQr } from './JoinQr';
  * The QR sits beside it, not instead of it, and encodes the same origin this console is
  * being served from — so it is correct on a laptop at localhost and on the deployed
  * Worker without anything to configure.
+ *
+ * Three ways in, and they fail differently: the code survives a washed-out projector but
+ * not a mishearing, the QR survives a mishearing but not a camera that will not focus,
+ * and the link survives both but has to be sent rather than seen. All three are built
+ * from the same joinUrl, so none of them can be right while another is wrong.
+ *
+ * Because the origin is the browser's own, a console opened at localhost hands out
+ * localhost — correct for that machine and useless to a room. DEPLOY.md's morning check
+ * says to open the deployed URL for this reason.
  */
 export const Lobby = ({
   state,
@@ -44,8 +54,11 @@ export const Lobby = ({
 
   const noTrios = state.expectedTrioCount === 0;
 
-  // The browser's own origin, so nothing here has to know the workers.dev subdomain.
-  const joinUrl = participantJoinUrl(globalThis.location?.origin ?? '', state.joinCode);
+  // The browser's own origin, so nothing here has to know the workers.dev subdomain —
+  // and the reason the warning below exists, since that origin can be localhost.
+  const origin = globalThis.location?.origin ?? '';
+  const joinUrl = participantJoinUrl(origin, state.joinCode);
+  const local = isLocalOrigin(origin);
 
   /** Both lengths in one PATCH; the fields follow from the response. */
   const applyPreset = (preset: RoundPreset): void => {
@@ -106,6 +119,43 @@ export const Lobby = ({
             rather than a corner of it. */}
         <div style={{ padding: 'var(--space-2)', background: '#ffffff', borderRadius: 'var(--radius-md)' }}>
           <JoinQr url={joinUrl} label={LOBBY.qrAlt} size={240} />
+        </div>
+
+        {/* The third way in, on the same row as the other two because it is an equal of
+            them and not a footnote. The QR needs a camera that will focus on a projected
+            image; the code needs five characters heard correctly from the back of a
+            room. Neither is reliable for everyone, and this is the one a presenter can
+            paste into the class chat or read out a word at a time. It encodes exactly
+            what the QR encodes — the same joinUrl, so the two cannot disagree. */}
+        <div style={{ flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <CopyLink
+            url={joinUrl}
+            label={LOBBY.joinLinkLabel}
+            rows={2}
+            testId="join-url"
+            // Openable, for whoever is driving the console at a rehearsal. One value
+            // feeds the field, the anchor and the QR, so the three cannot disagree.
+            href={joinUrl}
+            note={
+              local ? (
+                <div
+                  data-local-origin-warning
+                  style={{
+                    fontSize: '12.5px',
+                    lineHeight: 1.5,
+                    background: 'var(--color-accent-100)',
+                    border: '1px solid var(--color-accent-300)',
+                    color: 'var(--color-accent-800)',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: '8px 12px',
+                  }}
+                >
+                  {LOBBY.localOriginWarning}
+                </div>
+              ) : null
+            }
+          />
+          <div style={{ fontSize: '12.5px', opacity: 0.65 }}>{LOBBY.joinLinkHelp}</div>
         </div>
       </div>
 

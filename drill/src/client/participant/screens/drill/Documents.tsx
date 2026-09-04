@@ -4,10 +4,14 @@ import { flagAtSpan } from '../../lib/drill';
 /**
  * Document A — the fact sheet. Renders both block types from §8.1: prose for the three
  * round-1 scenarios, tables for Rimu. Nothing here is tappable; only the memo is.
+ *
+ * `drill-doc-a` is the handle the narrow layout hides it by (D28). Both documents are
+ * always mounted; below 900px theme.css shows whichever the tab selects, and above it
+ * shows both. The class is layout only — it changes nothing this component renders.
  */
 export const DocumentA = ({ blocks }: { blocks: Block[] }) => (
   <div
-    className="card"
+    className="card drill-doc-a"
     style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', fontSize: '14px', lineHeight: 1.55 }}
   >
     <div className="card-kicker" style={{ margin: 0 }}>
@@ -70,7 +74,7 @@ export const DocumentB = ({
   onTapSentence: (sentence: string, span: MemoSpan, existing: Flag | null) => void;
 }) => (
   <div
-    className="card"
+    className="card drill-doc-b"
     style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', fontSize: '14px', lineHeight: 1.6 }}
   >
     <div className="card-kicker" style={{ margin: 0 }}>

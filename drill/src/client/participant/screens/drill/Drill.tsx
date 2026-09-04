@@ -13,6 +13,17 @@ import { Coach } from './Coach';
  * switcher rather than inside the Document B tab. In the prototype, switching to the
  * fact sheet hid the form that asks you to cite the fact sheet. Switching tabs now
  * changes only the document.
+ *
+ * One tree, two layouts (D28, §2.4). Everything below is rendered at every width and
+ * the arrangement is decided entirely in theme.css: narrow keeps the tabs and the single
+ * column, wide puts the two documents side by side with the catch list under the memo
+ * and the coach in its own rail. Nothing here reads a width, a media query or a
+ * user-agent — which is also why a window dragged across the breakpoint rearranges
+ * rather than remounts, and an open flag form keeps what has been typed into it.
+ *
+ * `tab` still exists above the breakpoint and still holds whichever document was last
+ * chosen; the wide layout simply stops honouring it, so shrinking the window returns the
+ * trio to the document they were on.
  */
 export const Drill = ({
   api,
@@ -130,19 +141,8 @@ export const Drill = ({
 
   return (
     <>
-      <div
-        style={{
-          maxWidth: '560px',
-          width: '100%',
-          margin: '0 auto',
-          padding: 'var(--space-4)',
-          paddingBottom: '110px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--space-4)',
-        }}
-      >
-        <div className="seg" role="radiogroup" aria-label="Document" style={{ width: '100%' }}>
+      <div className="drill" data-tab={tab}>
+        <div className="seg drill-tabs" role="radiogroup" aria-label="Document" style={{ width: '100%' }}>
           <label className="seg-opt" style={{ flex: 1, justifyContent: 'center' }}>
             <input type="radio" name="vd-doc" checked={tab === 'A'} onChange={() => setTab('A')} />
             Document A · Fact sheet
@@ -153,94 +153,107 @@ export const Drill = ({
           </label>
         </div>
 
-        {documentsError && <ErrorNote>{documentsError}</ErrorNote>}
-        {!documents && !documentsError && <p style={{ margin: 0, opacity: 0.6 }}>Loading the documents…</p>}
-
-        {documents && tab === 'A' && <DocumentA blocks={documents.documentA} />}
-        {documents && tab === 'B' && (
-          <DocumentB
-            paragraphs={documents.documentB}
-            flags={flags}
-            instructions={documents.instructions}
-            disabled={frozen}
-            onTapSentence={(sentence, span, existing) =>
-              // A sentence that already carries a flag opens that flag. Adding a second
-              // would cost the trio a slot: an error can only be caught once (§14.1).
-              setDraft(
-                existing
-                  ? {
-                      flagId: existing.id,
-                      claim: existing.claim,
-                      evidence: existing.evidence,
-                      source: existing.source,
-                      memoSpan: existing.memoSpan,
-                    }
-                  : { flagId: null, claim: sentence, evidence: '', source: 'tap', memoSpan: span },
-              )
-            }
-          />
+        {/* Neither belongs to a column: they replace the documents rather than sit beside
+            them, so in the wide grid they span the row. */}
+        {documentsError && (
+          <div className="drill-notice">
+            <ErrorNote>{documentsError}</ErrorNote>
+          </div>
+        )}
+        {!documents && !documentsError && (
+          <p className="drill-notice" style={{ margin: 0, opacity: 0.6 }}>
+            Loading the documents…
+          </p>
         )}
 
-        {/* Below the tabs, not inside them: the form asks for the fact sheet, which lives
-            on the other tab. */}
-        <CatchList
-          flags={flags}
-          draft={draft}
-          busy={busy}
-          frozen={frozen}
-          highlightedFlagIds={highlightedFlagIds}
-          onOpenForm={() => setDraft({ flagId: null, claim: '', evidence: '', source: 'typed', memoSpan: null })}
-          onDraftChange={setDraft}
-          onCancel={() => setDraft(null)}
-          onSave={() => void save()}
-          onEdit={(flag) =>
-            setDraft({
-              flagId: flag.id,
-              claim: flag.claim,
-              evidence: flag.evidence,
-              source: flag.source,
-              memoSpan: flag.memoSpan,
-            })
-          }
-          onDelete={(flag) => void remove(flag)}
-        />
+        {/* Both documents are rendered whenever they have loaded. Narrow hides one by
+            data-tab; wide shows both. Keeping them mounted is what gives each column its
+            own scroll position, and what stops a resize from throwing either away. */}
+        <div className="drill-col drill-col-a">
+          {documents && <DocumentA blocks={documents.documentA} />}
+        </div>
 
-        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="drill-col drill-col-b">
+          {documents && (
+            <DocumentB
+              paragraphs={documents.documentB}
+              flags={flags}
+              instructions={documents.instructions}
+              disabled={frozen}
+              onTapSentence={(sentence, span, existing) =>
+                // A sentence that already carries a flag opens that flag. Adding a second
+                // would cost the trio a slot: an error can only be caught once (§14.1).
+                setDraft(
+                  existing
+                    ? {
+                        flagId: existing.id,
+                        claim: existing.claim,
+                        evidence: existing.evidence,
+                        source: existing.source,
+                        memoSpan: existing.memoSpan,
+                      }
+                    : { flagId: null, claim: sentence, evidence: '', source: 'tap', memoSpan: span },
+                )
+              }
+            />
+          )}
 
-        <Coach
-          api={api}
-          trioId={trioId}
-          coachRemaining={state.coachRemaining}
-          frozen={frozen}
-          onBudgetChanged={onChanged}
-        />
-      </div>
+          {/* Below the tabs, not inside them: the form asks for the fact sheet, which lives
+              on the other tab. */}
+          <CatchList
+            flags={flags}
+            draft={draft}
+            busy={busy}
+            frozen={frozen}
+            highlightedFlagIds={highlightedFlagIds}
+            onOpenForm={() => setDraft({ flagId: null, claim: '', evidence: '', source: 'typed', memoSpan: null })}
+            onDraftChange={setDraft}
+            onCancel={() => setDraft(null)}
+            onSave={() => void save()}
+            onEdit={(flag) =>
+              setDraft({
+                flagId: flag.id,
+                claim: flag.claim,
+                evidence: flag.evidence,
+                source: flag.source,
+                memoSpan: flag.memoSpan,
+              })
+            }
+            onDelete={(flag) => void remove(flag)}
+          />
 
-      <div
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          zIndex: 25,
-          padding: 'var(--space-4)',
-          paddingTop: 'var(--space-6)',
-          background: 'linear-gradient(to top, var(--color-bg) 55%, transparent)',
-        }}
-      >
-        <div style={{ maxWidth: '560px', margin: '0 auto' }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-block"
-            disabled={frozen}
-            onClick={() => {
-              setSubmitError(null);
-              setHighlightedFlagIds([]);
-              setConfirmOpen(true);
-            }}
-          >
-            Submit catch list · {flagCountLabel(flags.length)}
-          </button>
+          {error && <ErrorNote>{error}</ErrorNote>}
+
+          {/* Submit lives with the catch list it submits. Narrow keeps it out of flow as
+              the fixed bar built in Phase 6b; wide makes it sticky to the foot of this
+              column's own scrollport, at the column's width rather than stretched across a
+              laptop. One element, one handler — theme.css decides which it is. */}
+          <div className="drill-submit">
+            <div className="drill-submit-inner">
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                disabled={frozen}
+                onClick={() => {
+                  setSubmitError(null);
+                  setHighlightedFlagIds([]);
+                  setConfirmOpen(true);
+                }}
+              >
+                Submit catch list · {flagCountLabel(flags.length)}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="drill-col drill-rail">
+          <Coach
+            api={api}
+            trioId={trioId}
+            coachRemaining={state.coachRemaining}
+            frozen={frozen}
+            onBudgetChanged={onChanged}
+          />
         </div>
       </div>
 

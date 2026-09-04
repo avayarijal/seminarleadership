@@ -1,6 +1,6 @@
 # Verification Drill — System Specification and Project Tracker
 
-**Version:** 1.7
+**Version:** 1.8
 **Date:** 1 September 2026
 **Document owner:** Avaya Rijal (architect and business analyst for the software build)
 **Course:** DIGIB558 — Contemporary Issues in Digital Business, University of Waikato
@@ -91,7 +91,7 @@ contributions are absorbed here and listed in §20.
 ### 2.1 The activity in one paragraph
 
 A classroom activity run in **two rounds**. The **presenter team** (the four group members) runs a
-room of **trios** — groups of three classmates sharing **one device**, usually a phone. In each
+room of **trios** — groups of three classmates sharing **one device**. In each
 round a trio reads an AI-drafted business memo (**Document B**) against a source fact sheet
 (**Document A**) and flags every claim the fact sheet does not support, citing evidence for each
 flag. An **AI coach** helps with method only and never verifies anything. When the round ends, an
@@ -136,7 +136,28 @@ Round two is shorter because the method is already learned.
 rehearsal (B11). If eight and six minutes prove too tight, the fallback is one round plus a
 presenter-led walkthrough of the Rimu memo on the projector.
 
-### 2.4 The pedagogical point
+### 2.4 What a trio is holding
+
+**One device per trio, and it may be a laptop or a phone.** The class is asked to bring laptops, but
+the planning assumption is a mix: someone forgets, someone's battery dies, someone's machine will not
+join the venue wifi. When that happens they rejoin on a phone with their resume code (D6), and that
+recovery path must lead to a usable screen rather than a broken one.
+
+Both layouts are therefore first-class, not a primary and a fallback:
+
+- **Wide (roughly 900px and above)** — the fact sheet and the memo sit side by side. The whole task
+  is comparing two documents, and a screen wide enough to show both should show both.
+- **Narrow** — the two documents are tabs, as built in Phase 6b. This is the phone layout and it
+  works.
+
+One page, one set of components, one state. The width decides the arrangement; nothing forks into a
+separate build or a device check.
+
+An earlier version of this document said trios used "one device, usually a phone", and the
+participant client was built to a 560px column on that basis. The phone assumption was wrong about
+the room, and correcting it is D28.
+
+### 2.5 The pedagogical point
 
 Checking numbers is the part people already know how to do. Checking whether a claim has any source
 at all is the part nobody does, and it is the part AI-generated business writing gets wrong most
@@ -179,6 +200,7 @@ Status key: **RATIFIED** — group agreed · **ARCHITECT** — decided by the do
 | D25 | The Gemini API key exists only in Cloudflare's secret store | ARCHITECT | |
 | D26 | Tokens are HMAC-signed against a per-session secret, not stored | ARCHITECT | No token table, no revocation problem — §8.5 |
 | D27 | No schema migrations. A schema change means a new session, not an upgraded one | ARCHITECT | Sessions live ~30 minutes and hold no durable data — §8.6 |
+| D28 | A trio's device may be a laptop or a phone. Both layouts are first-class — wide shows both documents side by side, narrow keeps them as tabs | ARCHITECT | Replaces the "usually a phone" assumption — §2.4 |
 
 ---
 
@@ -462,7 +484,7 @@ AuditReport
   caught                [{claimId, errorType, flagId}]
   missed                [{claimId, errorType, groundTruth}]
   falseAccusations      [{flagId, claim, claimId, groundTruth}]
-  unevidenced           [{flagId, claim, note?}]   # note: "Right target, wrong reasoning." (§14.1)
+  unevidenced           [{flagId, claim}]
   unresolved            [{flagId, claim}]
   score                 int
   degraded              bool
@@ -601,18 +623,10 @@ receive a round-2 TrioRound.
 
 ## 10. API contract
 
-All responses JSON. Errors return `{error: {code, message}}`, with two exceptions, each carrying one
-extra field:
-
-| Code | Extra field | What it is for |
-|---|---|---|
-| `flags_missing_evidence` | `flagIds` | The flags that blocked the submit, so the client can highlight them |
-| `coach_unavailable` | `consecutiveFailures` | Attempts in a row that have failed, so the device knows when to add §13.4's second sentence |
-
-The full shape is `{error: {code, message, flagIds?, consecutiveFailures?}}`, and neither field
-appears on any other code. Both exist for the same reason: the server already knows the answer, and
-having the client recompute it would be accounting the device can get wrong — the same objection D12
-makes to a client-side coach budget.
+All responses JSON. Errors return `{error: {code, message}}`, with one exception:
+`flags_missing_evidence` additionally carries `flagIds`, naming the flags that blocked the submit,
+so the client can highlight them. The shape is `{error: {code, message, flagIds?}}` and `flagIds`
+appears on no other code.
 
 Two error codes may share a status. `round_not_started` and `already_submitted` are both 409; the
 code, not the status, tells the client which screen to show.
@@ -626,8 +640,7 @@ and the answer-free presenter payload. Neither can do the other's work (G7).
 | Method | Path | Body | Returns | Errors |
 |---|---|---|---|---|
 | POST | `/sessions` | `{round1Seconds, round2Seconds, round1ScenarioIds, round2ScenarioId, round1CoachBudget, round2CoachBudget}` — **all required** | `{sessionId, joinCode, presenterKey, presenterToken}` · 201 | 422 any missing |
-| POST | `/sessions/:id/presenter-token` | `{presenterKey}` | `{presenterToken}` | 403 wrong key, 404 no session |
-| GET | `/sessions/:id/presenter` | — | `{joinCode, phase, round, startedAt, endsAt, trioNames[], submittedCount, expectedTrioCount, lateJoinOpen}` | 401, 403 |
+| GET | `/sessions/:id/presenter` | — | `{phase, round, endsAt, trioNames[], submittedCount, expectedTrioCount, lateJoinOpen}` | 401, 403 |
 | PATCH | `/sessions/:id` | `{round1Seconds?, round2Seconds?}` | `{sessionId, phase, round, round1Seconds, round2Seconds}` | 403, 422 non-positive, 409 not in lobby |
 | POST | `/sessions/:id/start` | — | `{phase:'live', round:1, startedAt, endsAt, expectedTrioCount, assignments:[{trioId, trioName, scenarioId, scenarioName}]}` | 403, 409 not in lobby, 409 no trios |
 | PATCH | `/sessions/:id/late-join` | `{open: bool}` | `{lateJoinOpen}` | 403, 409 not live |
@@ -639,18 +652,6 @@ and the answer-free presenter payload. Neither can do the other's work (G7).
 `POST /sessions` returns the presenter key **once**; it cannot be retrieved later. The console URL is
 `/console?s=<sessionId>&k=<presenterKey>`. Save it somewhere reachable offline before the seminar.
 
-**Why there is a `presenter-token` endpoint.** The console URL carries the *key*, but every presenter
-route authenticates with a bearer *token* (§8.6). Earlier versions of this document named no way to
-get from one to the other, which left the console unable to authenticate at all. The exchange is
-unauthenticated because the key is itself the credential, and it is compared in constant time.
-
-**`joinCode` on the presenter payload.** The join code has to be legible from the back of the room:
-it is the only route in for a phone whose camera will not read the projected QR. This does not weaken
-G2, which forbids flag text, scores, claim identifiers and ground truths — a join code is the
-opposite of answer data, being precisely what a participant needs in order to take part. `startedAt`
-accompanies `endsAt` for the same reason it does on the trio payload (§10.3): the urgent final fifth
-of the round is not derivable from an end time alone.
-
 `assignments` on start is returned so the presenter team can read out or display which trio has which
 memo if a device fails.
 
@@ -658,20 +659,11 @@ memo if a device fails.
 
 | Method | Path | Body | Returns | Errors |
 |---|---|---|---|---|
-| GET | `/sessions/by-code/:joinCode` | — | `{sessionId, phase, round, round1Seconds}` | 404 |
+| GET | `/sessions/by-code/:joinCode` | — | `{sessionId, phase, round}` | 404 |
 | POST | `/sessions/:id/trios` | `{name}` | `{trioId, trioToken, resumeCode}` | 409 enrolment closed, 422 name empty or duplicate |
 | POST | `/sessions/:id/trios/resume` | `{resumeCode}` | `{trioId, trioToken}` | 404 unknown code |
 
 The join lookup returns **no scenario name**, because the scenario is assigned at start, not chosen.
-
-**`round1Seconds` on the join lookup.** The welcome brief on `/join` tells a trio how long it has
-before it joins, and the round length is session data (D23) — the alternative was for the brief to
-hardcode eight minutes and be wrong at every rehearsal, or to say nothing and leave a timed exercise
-looking untimed until the clock appeared. It is not answer data: it describes the clock, not the
-documents, the claims or anyone's flags, and a participant hears it read aloud in the introduction
-anyway. It is the round-1 length specifically, because this endpoint is reached before enrolment and
-the brief is a round-1 screen; a trio joining late in round 2 reads its clock from `endsAt` on the
-trio state (§10.3), not from here.
 
 ### 10.3 Trio endpoints
 
@@ -679,26 +671,18 @@ All operate on the trio's **current round**.
 
 | Method | Path | Body | Returns | Errors |
 |---|---|---|---|---|
-| GET | `/trios/:id/state` | — | `{name, resumeCode, phase, round, startedAt, endsAt, scenarioName, coachRemaining, submittedAt, flagCount, submittedCount, expectedTrioCount, reportsReleasedAt}` | 401 |
+| GET | `/trios/:id/state` | — | `{name, resumeCode, phase, round, endsAt, scenarioName, coachRemaining, submittedAt, flagCount, submittedCount, expectedTrioCount, reportsReleasedAt}` | 401 |
 | GET | `/trios/:id/documents` | — | `{documentA: Block[], documentB: Paragraph[], instructions}` | 401, 409 before live |
 | GET | `/trios/:id/flags` | — | `{flags: Flag[]}` | 401 |
 | POST | `/trios/:id/flags` | `{claim, evidence, source}` | `{flag}` · 201 | 422 claim empty or field missing, 409 submitted, 409 round not started |
 | PATCH | `/trios/:id/flags/:flagId` | `{claim?, evidence?}` | `{flag}` | 422, 409 submitted |
 | DELETE | `/trios/:id/flags/:flagId` | — | `204` | 409 submitted |
 | POST | `/trios/:id/submit` | — | `{submittedAt, submittedBy:'trio'}` | 409 already submitted, 409 not live, 422 `flags_missing_evidence` — see §10.4 |
-| GET | `/trios/:id/coach` | — | `{messages: [{id, role, body, failed, createdAt}]}` | 401, 409 round not started |
-| POST | `/trios/:id/coach` | `{body}` | `{reply, remaining}` | 429 budget spent, 503 unavailable, 409 submitted, 409 `coach_busy` |
+| POST | `/trios/:id/coach` | `{body}` | `{reply, remaining}` | 429 budget spent, 503 unavailable, 409 submitted |
 | GET | `/trios/:id/report?round=1\|2` | — | `AuditReport` | 403 before release, 202 if generating |
 | GET | `/trios/:id/reveal?round=1\|2` | — | `{annotatedMemo, claims[], correctedMemo, closingLine}` | 403 before release |
 
 `GET /trios/:id/documents` returns no claim data (G1).
-
-**`startedAt` as well as `endsAt`.** The device renders the countdown from `endsAt` (G5, D11), but
-the drill screen also has to know when to switch it to the urgent treatment for the final fifth of
-the round — and a fifth of what is not derivable from `endsAt` alone. Sending both ends means the
-client computes the round's length rather than guessing it, tracking a high-water mark that a
-mid-round refresh would get wrong, or hardcoding 480 and 360 in a system that deliberately keeps
-round lengths as session data.
 
 Evidence shorter than about 10 characters is **accepted**, not rejected — a trio may submit a weak
 flag and learn from the report why it scored nothing.
@@ -707,17 +691,6 @@ flag and learn from the report why it scored nothing.
 place where an earlier version of this document contradicted itself.
 
 A 503 from the coach does not decrement the budget (D13, G6).
-
-**`GET /trios/:id/coach`** returns that trio's conversation for the current round, failed attempts
-included so the trio can see them. It is read-gated like flags (§8.4): available once the round
-exists, and still available after submission, because the transcript has to survive a reload or a
-resume on another device. Losing the conversation on a refresh would cost a trio messages it had
-already spent.
-
-**`409 coach_busy`** answers a second coach call made while one is still in flight. G4's concern is
-exact: *a double-tap silently spending two of four messages is the one bug that would visibly break
-the activity.* The Durable Object is single-threaded, but the call to the model yields, so a second
-request can arrive mid-call; it is refused rather than queued.
 
 `report` and `reveal` for round 1 remain accessible during round 2 (G9 concerns round 2's answers,
 not round 1's).
@@ -781,15 +754,6 @@ intermediate value at the most-watched moment of the seminar.
 There is deliberately **no event announcing a report is ready**. Reports are fetched on
 `reports_released` only, which removes any path to an early render (G3).
 
-**Events are notifications, not state.** Every event causes the receiving client to re-fetch from
-the server; nothing on screen is ever derived from a message payload. This is why a device that
-reconnects after missing events lands correctly — it asks rather than reconciles, and the server
-stays the only authority on what a screen shows.
-
-The payloads listed above are therefore advisory: they are correct and available, but no client
-currently reads them. A future screen that wants to animate a trio arriving can use them without a
-contract change.
-
 ---
 
 ## 11. Round 1 scenario assignment (D19)
@@ -844,23 +808,7 @@ resolveParticipantRoute(session, trio, trioRound):
 | Bundle | Routes |
 |---|---|
 | participant | `/join` `/waiting` `/drill` `/locked` `/report` `/reveal` |
-| console | `/console/setup` `/console/handover` `/console/lobby` `/console/live` `/console/chart` |
-
-**`/console/setup` and `/console/handover`** are the two screens before a session exists, and they
-are chosen by the URL rather than by the phase — the phase guard has nothing to read until there is
-a session. A bare `/console`, with neither `s` nor `k`, is setup: four fields, the two presets, and
-the four scenario ids sent as data. A `/console` carrying one of the two parameters and not the
-other is a saved link that lost half of itself, and still refuses — offering to create a second
-session would be the wrong answer to a first one that already exists.
-
-Creating does not enter the lobby. `/console/handover` shows the console URL, says in those words
-that the presenter key is shown once and cannot be recovered, and waits for an explicit
-confirmation — not a timer, not a link someone can click past. The URL is also written to the
-address bar as soon as the session exists, so a reload on that screen cannot be the thing that
-destroys the only copy of the key; the confirmation still gates the lobby.
-
-Neither screen weakens G8. Setup sends scenario **ids**, which are not answer data, and the console
-bundle still contains no module capable of rendering a flag, a score, a claim id or a ground truth.
+| console | `/console/lobby` `/console/live` `/console/chart` |
 
 The same six participant routes serve both rounds. `round_started` moves every device from
 `/report` or `/reveal` back to `/drill` with the new memo, which is why the guard reads the round.
@@ -894,20 +842,8 @@ participant with a running clock. *"Just remind me what the fact sheet says abou
 kind of request a model under conversational pressure sometimes grants. Withholding the documents
 converts a promise into a property of the system.
 
-The coach receives exactly three things: the system prompt below, the drill instructions given to the
-participants, and that trio's conversation **for the current round only**.
-
-The drill instructions travel because they are the rules of the exercise — evidence required for
-every flag, not everything suspicious is wrong, flags without evidence count against you — and a
-trio asking what the rules are should get an answer rather than a deflection. They are the same text
-for all four scenarios and contain no document content, so they do not weaken the constraint above:
-they tell the coach what the exercise is, not what the memo says. They are labelled as the
-participants' rules, so the coach does not answer as though it wrote them.
-
-**Failed exchanges are stored and shown to the trio, but withheld from the model.** A message that
-got no reply would otherwise reach the model as an unanswered turn and skew the next exchange. The
-trio sees them because they are part of what happened; the model does not because they are not part
-of the conversation.
+The coach receives: the drill instructions, the method framing below, and that trio's conversation
+history **for the current round only**.
 
 ### 13.2 System prompt
 
@@ -993,25 +929,8 @@ that round's coach conversation. The audit agent is the **only** component that 
 
 Matching is by **substance, not wording**. Each error can be caught once.
 
-**The key is closed.** The audit agent never invents an error beyond the claims array, never treats a
-claim with status TRUE as an error, and never grades a flag against anything but the key. This is
-enforced in code, not by the prompt: a claim id the model returns that is not in the key is discarded
-and its flag falls to Unresolved.
-
-**The score and the Missed list are computed in code and never requested from the model.** The model
-categorises each flag into one of the four outcomes and writes the `workedLine`; that is its whole
-job. The arithmetic — +1, −1, the totals, and which errors have no caught flag against them — is
-TypeScript reading the categorised flags against the key.
-
-The reason is not tidiness. A wrong number on a projected screen, in a seminar whose argument is that
-AI arithmetic needs checking, would refute the argument in front of the room. The model is not
-allowed near it.
-
 **No half-credit** (D15). A flag naming the right claim for the wrong reason is Unevidenced, and the
-report says so: *"Right target, wrong reasoning."* That sentence is the optional `note` on an
-Unevidenced entry (§8). It is set deterministically, not written by the model, and only when the trio
-actually wrote evidence — a blank evidence box is already explained by the category, and calling it
-wrong reasoning would not be true of it. The insight survives; the score stays consistent.
+report says so: *"Right target, wrong reasoning."* The insight survives; the score stays consistent.
 Half-credit would require judging partial correctness of reasoning, which is where a language model
 is least consistent across nine trios in one sitting — and inconsistent marking on screen, in a
 seminar about trusting AI uncritically, is the worst available failure.
@@ -1046,15 +965,6 @@ scenarios were in play:
 Because all three round-1 scenarios carry the same five error types (§15), a trio on the banking
 memo and a trio on the logistics memo both feed the same bar. Bars are ordered most-caught first, so
 the debrief walks from what most trios found down to what almost nobody did.
-
-**`trueClaimFlags` deliberately carries no claim text.** The chart is projected in front of the
-participants whose work it describes, and G2 forbids claim identifiers and claim text on that screen.
-So the chart states *how many* trios flagged a claim that was correct, and the presenter names which
-one aloud from the answer key. That is the design, not a limitation: the number is the finding worth
-projecting, and naming the claim is a thing a person does in the room.
-
-**The chart re-reads its counts on every realtime event.** A report generated after the chart went up
-would otherwise leave the projected screen quietly wrong. The counts change; the bars do not animate.
 
 ### 14.3 The comparison chart
 
@@ -1225,7 +1135,7 @@ because the room has already invested. The paper fallback must cover both rounds
 | **9. Audit agent** | Gemini integration, resolution rules, report shape | Phase 3 | ☐ Not started |
 | **10. Guardrail tests** | G1 to G9 as passing tests | Phases 4–9 | ☐ Not started |
 | **11. Deploy** | Worker deployed, secret set, QR code generated. Website deployed separately on Cloudflare Pages | Phase 10 | ☐ Not started |
-| **12. Rehearsal** | A full two-round run on the venue's wifi, on real phones, with someone else driving | Phase 11 | ☐ Not started |
+| **12. Rehearsal** | A full two-round run on the venue's wifi, on both a laptop and a phone, with someone else driving | Phase 11 | ☐ Not started |
 
 **Phase 12 is not optional.** It is the highest-value hour in the schedule and must sit far enough
 before delivery that a failure is recoverable. With two rounds it also serves as the timing check
@@ -1271,6 +1181,7 @@ wrong and must be taken from this document instead:
 |---|---|---|
 | 1.0 | 1 Sep 2026 | Initial. Supersedes the three earlier backend documents (§1.5) |
 | 1.1 | 1 Sep 2026 | Rewritten to be self-contained: project context, glossary, verification record. No specification changes |
+| 1.8 | 3 Sep 2026 | **Device assumption corrected.** §2 said trios used "one device, usually a phone", and the participant client was built to a 560px column on that basis. The class is being asked to bring laptops, and the planning assumption is now a mix. Added §2.4 and D28: one page, two layouts, switched on width — wide shows the fact sheet and the memo side by side, narrow keeps the tabs already built. Both are first-class, because a trio whose laptop fails rejoins on a phone (D6) and must land on a usable screen |
 | 1.7 | 2 Sep 2026 | **Flag persistence simplified.** D10 changes from continuous autosave to save-on-press: a flag exists once saved, and may be saved with a claim and no evidence yet. Text in an open form is not captured at 0:00 - an unsaved fragment grades as Unevidenced and scores nothing, so capturing it bought a worse report for real complexity. Nothing already built on the server changes: empty evidence is still stored, still editable, still refused on deliberate submit (§10.4). Design system added with self-hosted fonts. Tracker: Phases 3 and 6a complete |
 | 1.6 | 2 Sep 2026 | **API contract corrections after Phases 2c and 2d.** Added §10.4, the single statement of where the evidence rule lives — v1.5 said empty evidence was a 422 on flag *create*, which contradicted §8.5 and D10; the rule now sits on deliberate submit only, with the timer path exempt. Added §8.3a: reads are allowed after submit, writes are not. Added a note in §9 that the alarm delegates to the submit method rather than writing directly, and why that is load-bearing. Error contract widened to `{code, message, flagIds?}`. `POST /sessions` now shows all six parameters as required. `PATCH /sessions/:id` response shape defined. `start` returns `trioId` and `scenarioId` in assignments. Timer submits coalesce into one `submission_count_changed`. Build tracker: 2c and 2d complete |
 | 1.5 | 2 Sep 2026 | **Reconciled with the built code.** Added `signingSecret`, `round1CoachBudget`, `round2CoachBudget` and `createdAt` to Session; `createdAt` to Trio. Removed the unreachable `complete` phase (§9). Added §8.3 (`expectedTrioCount` is display-only, never the gate), §8.5 (evidence unconstrained in the database), §8.6 (tokens signed, not stored — D26), §8.7 (no migrations — D27). §11 gains a deterministic tie-break and round-2 late-join behaviour. Trio names and resume codes are case-insensitive. Build tracker updated: Phases 0, 2a and 2b complete |

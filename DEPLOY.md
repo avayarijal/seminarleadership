@@ -89,8 +89,13 @@ of funding without anything here changing.
    should show the join screen.
 
 2. **Create a session** by opening `https://verification-drill.<subdomain>.workers.dev/console`
-   with nothing after it. A console with no session in its URL shows the setup screen:
-   four fields — the two round lengths and the two coach budgets — with a Rehearsal and a
+   with nothing after it — **the deployed URL, not `localhost`**. The lobby's QR code and
+   join link are both built from whatever origin the console is being served from, so a
+   console opened at `localhost:8787` hands the room a `localhost` address that works on
+   that laptop and on no other device in the building. It looks completely normal from the
+   front of the room.
+
+   A console with no session in its URL shows the setup screen: four fields — the two round lengths and the two coach budgets — with a Rehearsal and a
    Seminar preset to fill them. There is nothing to choose about the memos; they are dealt
    to trios at the start of each round.
 

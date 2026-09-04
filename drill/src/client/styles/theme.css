@@ -112,3 +112,145 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
 }
+
+/* ── /drill: one page, two layouts (D28, §2.4) ─────────────────────────────
+   Trios are on laptops, with phones as a real fallback when a laptop fails, so
+   both layouts are first-class. The width decides the arrangement and nothing
+   else does: there is no device check, no user-agent string and no second
+   build anywhere in the participant bundle. Every element below is in the DOM
+   in both layouts, which is what makes a window dragged across the breakpoint
+   rearrange instead of remount — an open flag form keeps its text because its
+   textarea is never destroyed.
+
+   The breakpoint is 900px. Below it: the tabs, the single column and the fixed
+   submit bar built in Phase 6b, unchanged. Above it: the fact sheet and the
+   memo side by side, the catch list under the memo, the coach in its own rail.
+
+   Nothing here is scoped by route from CSS alone — .app-shell-drill is put on
+   the shell by the router when /drill is the live screen, because the height
+   rules below must not apply to /report or /reveal. */
+
+.app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+
+/* The header's inner band, shared by the chrome and the status row so the two
+   stay aligned with each other at every width. */
+.app-bar-inner { max-width: 560px; margin: 0 auto; }
+
+.drill {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-4);
+  /* Clears the fixed submit bar, which is out of flow. */
+  padding-bottom: 110px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Narrow has no columns: the wrappers dissolve and their children stack in the
+   order Phase 6b put them in — document, catch list, error, submit, coach. */
+.drill-col { display: contents; }
+
+/* The tabs show one document at a time. Both are always rendered; this is the
+   only thing that hides one, and it stops applying above the breakpoint. */
+.drill[data-tab='A'] .drill-doc-b { display: none; }
+.drill[data-tab='B'] .drill-doc-a { display: none; }
+
+.drill-submit {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  padding: var(--space-4);
+  padding-top: var(--space-6);
+  background: linear-gradient(to top, var(--color-bg) 55%, transparent);
+}
+.drill-submit-inner { max-width: 560px; margin: 0 auto; }
+
+.coach-panel { display: flex; flex-direction: column; gap: var(--space-3); }
+.coach-transcript {
+  max-height: 230px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (min-width: 900px) {
+  /* Why 900. Two documents need a readable measure side by side and the coach
+     needs a column wide enough to hold a conversation; below roughly this the
+     memo drops under ~300px, where a tappable sentence wraps to four lines and
+     the whole point of showing both documents is lost. It also sits above the
+     820-834px tablet-portrait widths, so a tablet held upright gets the tab
+     layout — which for this task is the right one — and gets the side-by-side
+     layout when it is turned. The room's laptops are 1280 and wider, where the
+     three columns are comfortable rather than merely possible. */
+
+  .app-shell-drill { height: 100dvh; min-height: 0; overflow: hidden; }
+  .app-shell-drill .app-bar-inner { max-width: 1560px; }
+
+  .app-shell-drill .drill {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-width: 1560px;
+    padding-bottom: var(--space-4);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(240px, 320px);
+    grid-template-areas: 'a b coach';
+    align-items: stretch;
+  }
+
+  /* Each column scrolls on its own. Comparing two documents means moving in one
+     without losing your place in the other, which a single page scroll cannot
+     do however wide it is. */
+  .app-shell-drill .drill-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-height: 0;
+    overflow-y: auto;
+    /* Room for the sticky submit block to sit over without covering text. */
+    scrollbar-gutter: stable;
+  }
+
+  .app-shell-drill .drill-col-a { grid-area: a; }
+  .app-shell-drill .drill-col-b { grid-area: b; }
+  .app-shell-drill .drill-rail { grid-area: coach; }
+
+  /* Nothing left to switch between. */
+  .app-shell-drill .drill-tabs { display: none; }
+
+  /* A document that failed to load, or has not yet: it stands in for both columns. */
+  .app-shell-drill .drill-notice { grid-column: 1 / -1; }
+
+  /* Both documents, always. The narrow rules above are simply not in force. */
+
+  /* Submit stays with the catch list it submits, and stays on screen: sticky to
+     the foot of the memo column's own scrollport rather than a bar stretched
+     across a 1400px laptop. In the last thirty seconds of a round a trio must
+     be able to hand in without hunting for the button. */
+  .app-shell-drill .drill-submit {
+    position: sticky;
+    bottom: 0;
+    left: auto;
+    right: auto;
+    z-index: 5;
+    margin-top: auto;
+    padding: var(--space-3) 0 0;
+  }
+  .app-shell-drill .drill-submit-inner { max-width: none; }
+
+  /* The form opens directly under the memo instead of below however many flags
+     the trio has already written. Order, not a second render: the element does
+     not move in the DOM, so crossing the breakpoint mid-edit keeps the text. */
+  .app-shell-drill .catch-head { order: -2; }
+  .app-shell-drill .catch-form { order: -1; }
+
+  /* A genuine panel: full column height, transcript taking the slack, composer
+     pinned at the foot. Four messages is not many, and a coach at the end of a
+     scroll is a coach nobody opens. */
+  .app-shell-drill .drill-rail .coach-panel { flex: 1 1 auto; min-height: 0; }
+  .app-shell-drill .coach-transcript { max-height: none; flex: 1 1 auto; }
+}

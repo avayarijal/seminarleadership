@@ -61,6 +61,29 @@ export const consoleUrl = (origin: string, credentials: ConsoleCredentials): str
 export const participantJoinUrl = (origin: string, joinCode: string): string =>
   `${origin}/join?c=${encodeURIComponent(joinCode)}`;
 
+/**
+ * Whether the origin this console is being served from is one only this machine can
+ * reach.
+ *
+ * It exists because the failure it catches is invisible. The QR and the join link are
+ * built from the browser's own origin, which is the right design — nothing has to know
+ * the workers.dev subdomain. But it means a console opened at localhost hands out
+ * localhost, and the presenter's own click on that link works perfectly, so the screen
+ * looks correct right up until thirty people get a dead address out of a group chat.
+ *
+ * Anything that cannot be parsed is treated as not local: the warning is a prompt to go
+ * and open the deployed URL, and crying wolf on an origin we simply did not understand
+ * would train the presenter team to ignore it.
+ */
+export const isLocalOrigin = (origin: string): boolean => {
+  try {
+    const { hostname } = new URL(origin);
+    return hostname === 'localhost' || hostname === '127.0.0.1';
+  } catch {
+    return false;
+  }
+};
+
 /** The last fifth of the round takes the urgent treatment (G5). */
 export const remainingMs = (endsAt: number | null, now: number): number =>
   endsAt === null ? 0 : Math.max(0, endsAt - now);

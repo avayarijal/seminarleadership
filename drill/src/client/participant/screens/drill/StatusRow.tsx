@@ -29,9 +29,8 @@ export const StatusRow = ({
 
   return (
     <div
+      className="app-bar-inner"
       style={{
-        maxWidth: '560px',
-        margin: '0 auto',
         padding: '0 var(--space-4) 10px',
         display: 'flex',
         gap: 'var(--space-2)',

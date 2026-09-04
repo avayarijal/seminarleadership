@@ -86,15 +86,18 @@ export const Coach = ({
     }
   };
 
+  // coach-panel and coach-transcript carry the layout rather than inline styles, so the
+  // wide rail can give the transcript the column's slack and pin the composer at its
+  // foot. Narrow keeps the 230px transcript this panel has always had.
   return (
-    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+    <div className="card coach-panel">
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
         <div className="card-title" style={{ margin: 0 }}>
           Coach
         </div>
       </div>
 
-      <div style={{ maxHeight: '230px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div className="coach-transcript">
         <div
           style={{
             alignSelf: 'flex-start',

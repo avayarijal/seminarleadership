@@ -215,7 +215,15 @@ describe('G1 — nothing about the answers reaches the device', () => {
     expect(await screen.findByText('Fact Sheet: Korimako IT Ltd')).toBeTruthy();
     expect(screen.getByText('Managed support contracts')).toBeTruthy();
     expect(screen.getByText('$1,260,000')).toBeTruthy();
-    expect(container.querySelectorAll('[data-flagged]')).toHaveLength(0);
+
+    // Scoped to Document A's own column. This used to query the whole page, which was
+    // the same thing while only one document was mounted at a time; since D28 both are
+    // always in the DOM and the narrow layout hides one in CSS, so a page-wide query
+    // finds the memo's sentences too. The claim under test is unchanged: nothing the
+    // fact sheet renders is tappable.
+    const columnA = container.querySelector('.drill-col-a') as HTMLElement;
+    expect(within(columnA).getByText('Fact Sheet: Korimako IT Ltd')).toBeTruthy();
+    expect(columnA.querySelectorAll('[data-flagged]')).toHaveLength(0);
   });
 
   it('keeps the catch list and coach visible on the fact sheet tab (departure 1)', async () => {

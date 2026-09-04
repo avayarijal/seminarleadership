@@ -31,10 +31,12 @@ export const Header = ({
       borderBottom: '1px solid var(--color-accent-200)',
     }}
   >
+    {/* app-bar-inner is the 560px band the phone layout is built in; on /drill above
+        900px it widens with the columns beneath it, so the countdown does not end up
+        floating in the middle of a laptop. Every other screen keeps the 560px. */}
     <div
+      className="app-bar-inner"
       style={{
-        maxWidth: '560px',
-        margin: '0 auto',
         padding: '10px var(--space-4)',
         display: 'flex',
         alignItems: 'center',

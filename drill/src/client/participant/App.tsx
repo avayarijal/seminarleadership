@@ -100,7 +100,13 @@ export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) =>
   }, []);
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    /**
+     * The shell. `app-shell-drill` is set by the route, not by a width — the wide
+     * layout's columns scroll inside the viewport rather than with the page, and that
+     * must not apply to /report or /reveal, which are long documents meant to scroll.
+     * The width half of the decision is made entirely in theme.css (D28).
+     */
+    <div className={`app-shell${effective === '/drill' ? ' app-shell-drill' : ''}`}>
       <Header trioName={trioName} resumeCode={resumeCode} connection={connection}>
         {effective === '/drill' && state && (
           <StatusRow

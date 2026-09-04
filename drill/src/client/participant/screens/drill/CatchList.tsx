@@ -60,7 +60,11 @@ export const CatchList = ({
 
   return (
     <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+      {/* catch-head and catch-form are ordered, not moved: above the breakpoint the form
+          opens directly under the memo instead of below however many flags are already
+          written, and CSS order does that without the element leaving the DOM — so a
+          window resized mid-edit keeps what has been typed. */}
+      <div className="catch-head" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
         <div className="card-title" style={{ margin: 0 }}>
           Catch list
         </div>
@@ -136,6 +140,7 @@ export const CatchList = ({
 
       {draft && (
         <div
+          className="catch-form"
           style={{
             background: 'var(--color-accent-100)',
             borderRadius: 'var(--radius-md)',
