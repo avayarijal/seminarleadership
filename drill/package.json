@@ -11,7 +11,7 @@
 
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "npm run build:client && wrangler deploy",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/client",
     "cf-typegen": "wrangler types",
     "test": "vitest run",
