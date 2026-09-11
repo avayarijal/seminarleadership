@@ -93,7 +93,16 @@ describe('saving a flag (D10, §10.4)', () => {
 });
 
 describe('a flagged sentence stays marked (departure 2)', () => {
-  it('renders differently from an unflagged one', async () => {
+  /**
+   * Asserted on structure, not on style strings.
+   *
+   * This used to compare `flagged.style.background` against `plain.style.background`,
+   * which compares the literal text 'var(--color-accent-200)' against ''. That passes
+   * whether or not the custom property exists, so it would have gone on passing with the
+   * sentence rendering completely unstyled. The glyph is an element: it is in the DOM or
+   * it is not, and no amount of broken CSS can fake it.
+   */
+  it('gives the flagged sentence the glyph and leaves every other sentence alone', async () => {
     const { api } = server([flag({ claim: 'Headcount has grown 35% since 2024' })]);
     const { container } = render(<Drill api={api} state={trioState()} onChanged={noop} />);
 
@@ -105,8 +114,14 @@ describe('a flagged sentence stays marked (departure 2)', () => {
 
     expect(flagged.textContent).toContain('Headcount has grown 35%');
     expect(plain).toBeTruthy();
-    expect(flagged.style.background).not.toBe(plain.style.background);
-    expect(flagged.style.borderBottom).not.toBe(plain.style.borderBottom);
+
+    expect(flagged.querySelector('[data-flag-glyph]')).toBeTruthy();
+    expect(plain.querySelector('[data-flag-glyph]')).toBeNull();
+    // One flag, one glyph: an unflagged sentence reserves no space for one.
+    expect(container.querySelectorAll('[data-flag-glyph]')).toHaveLength(1);
+
+    expect(flagged.getAttribute('data-flagged')).toBe('true');
+    expect(plain.getAttribute('data-flagged')).toBe('false');
     expect(flagged.getAttribute('aria-pressed')).toBe('true');
     expect(plain.getAttribute('aria-pressed')).toBe('false');
   });

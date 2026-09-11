@@ -152,6 +152,27 @@ export const CatchList = ({
         >
           <div style={{ fontWeight: 600, fontSize: '14px' }}>{draft.flagId ? 'Edit flag' : 'Add flag'}</div>
 
+          {/* Only for a new flag typed by hand. §8: a flag with no memoSpan marks nothing
+              on the memo, which is correct and completely invisible — a trio watches a
+              tapped sentence light up, adds one by hand, and sees nothing happen. The
+              system's voice, so sage rather than terracotta (TOKENS.md): this is the rule
+              speaking, not the trio's own mark. */}
+          {!draft.flagId && draft.source === 'typed' && (
+            <p
+              style={{
+                margin: 0,
+                fontSize: '12px',
+                background: 'var(--color-accent-2-100)',
+                color: 'var(--color-accent-2-800)',
+                borderRadius: 'var(--radius-sm)',
+                padding: '6px 10px',
+              }}
+            >
+              A flag added by hand isn't marked on the memo — it wasn't pointed at a sentence. It still
+              counts the same.
+            </p>
+          )}
+
           <div className="field">
             <label htmlFor="vd-claim">Memo claim</label>
             <textarea

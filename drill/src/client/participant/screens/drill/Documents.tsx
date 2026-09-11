@@ -50,14 +50,49 @@ export const DocumentA = ({ blocks }: { blocks: Block[] }) => (
 );
 
 /**
+ * The mark's load-bearing signal.
+ *
+ * Rendered only on a flagged sentence: an unflagged one gets no element and no reserved
+ * space, so marking one sentence never reflows the ones around it.
+ *
+ * aria-hidden, because the span it sits in already carries aria-pressed and a title. A
+ * screen reader naming a flag shape mid-sentence would break the memo being read aloud,
+ * which is the one thing the memo has to stay readable for.
+ */
+const FlagGlyph = () => (
+  <svg
+    data-flag-glyph="true"
+    width="12"
+    height="12"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    style={{ color: 'var(--color-accent-600)', verticalAlign: '-0.08em', marginLeft: '3px' }}
+  >
+    <path d="M5 21.5V4.5" />
+    <path d="M5 5.5h12l-3 4 3 4H5" />
+  </svg>
+);
+
+/**
  * Document B — the memo. Every sentence is tappable, and a sentence that already carries
  * a flag stays marked.
  *
  * Departure from the prototype, which tinted on hover and left nothing behind: three
  * people share one phone for eight minutes, and without a persistent mark they re-flag
  * the same sentence without knowing. The mark is terracotta — the trio's own stake in
- * the round (TOKENS.md) — a tinted ground with a solid underline, so it reads as
- * something they did rather than something the system is telling them.
+ * the round (TOKENS.md) — a tinted ground, a solid underline and a flag glyph, so it
+ * reads as something they did rather than something the system is telling them.
+ *
+ * Three signals rather than one, because the room is the constraint. The ground was
+ * accent-100, which against the card's tan is an 8% lightening and effectively invisible
+ * on a phone or under projector light; it is accent-200 now. The underline stays but
+ * cannot carry the mark alone — an underline reads as emphasis, not as authorship. The
+ * glyph is what says *you did this*, and it is the signal that survives a bad angle.
  */
 export const DocumentB = ({
   paragraphs,
@@ -131,13 +166,14 @@ export const DocumentB = ({
                 padding: '0 2px',
                 ...(flagged
                   ? {
-                      background: 'var(--color-accent-100)',
+                      background: 'var(--color-accent-200)',
                       borderBottom: '2px solid var(--color-accent-500)',
                     }
                   : {}),
               }}
             >
-              {sentence}{' '}
+              {sentence}
+              {flagged && <FlagGlyph />}{' '}
             </span>
           );
         })}
