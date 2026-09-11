@@ -183,6 +183,71 @@ describe('/report', () => {
       vi.useRealTimers();
     }
   });
+
+  it('stops asking once the report has arrived', async () => {
+    vi.useFakeTimers();
+    try {
+      let reportRequests = 0;
+      const api = apiFor((path) => {
+        if (path.includes('/flags')) return { status: 200, body: flagsBody };
+        reportRequests += 1;
+        return { status: 200, body: report() };
+      });
+
+      render(<Report api={api} state={trioState()} onOpenReveal={noop} />);
+      await vi.waitFor(() => expect(screen.getByText('Audit report')).toBeTruthy());
+
+      const afterArrival = reportRequests;
+      expect(afterArrival).toBe(1);
+
+      // A trio reads its report through the debrief. Four minutes of it, and the device
+      // must not have asked again: the interval is cleared, not merely ignored.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(240_000);
+      });
+      expect(reportRequests).toBe(afterArrival);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps asking through a 202 and stops on the 200 that follows', async () => {
+    vi.useFakeTimers();
+    try {
+      let reportRequests = 0;
+      let ready202 = false;
+      const api = apiFor((path) => {
+        if (path.includes('/flags')) return { status: 200, body: flagsBody };
+        reportRequests += 1;
+        return ready202
+          ? { status: 200, body: report() }
+          : { status: 202, body: { status: 'generating', message: 'Your report is being prepared.' } };
+      });
+
+      render(<Report api={api} state={trioState()} onOpenReveal={noop} />);
+      await vi.waitFor(() => expect(screen.getByText('Your report is being prepared')).toBeTruthy());
+
+      // The 202 path is unchanged: still generating, so still asking.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2100);
+      });
+      expect(reportRequests).toBeGreaterThan(1);
+
+      ready202 = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2100);
+      });
+      await vi.waitFor(() => expect(screen.getByText('Audit report')).toBeTruthy());
+
+      const afterArrival = reportRequests;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(240_000);
+      });
+      expect(reportRequests).toBe(afterArrival);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('/reveal', () => {

@@ -48,12 +48,22 @@ export const Report = ({
 
   useEffect(() => {
     let cancelled = false;
+    let handle: ReturnType<typeof setInterval> | undefined;
+    let arrived = false;
+
+    /** The report is here. Nothing further to ask for. */
+    const stop = (): void => {
+      arrived = true;
+      if (handle !== undefined) clearInterval(handle);
+    };
 
     const load = async (): Promise<void> => {
       try {
         const result = await api.report(state.trioId);
         if (cancelled) return;
+        // 202: still generating. Keep asking — this is what the interval is for.
         if (result.status === 'generating') return;
+        stop();
         setReport(result.report);
       } catch (caught) {
         if (!cancelled) setError(caught instanceof ApiError ? caught.message : 'Could not load your report.');
@@ -72,11 +82,25 @@ export const Report = ({
         // The report still reads without it; the error types carry the meaning.
       });
     // TEMPORARY, with the rest of the polling: Phase 5's socket does not announce a
-    // ready report (§10.5, deliberately), so the device asks until it is there.
-    const handle = setInterval(() => void load(), 2000);
+    // ready report (§10.5, deliberately), so the device asks until it is there — and
+    // stops the moment it arrives.
+    //
+    // The stop is not a tidy-up. A report is read during the debrief, so the screen
+    // stays mounted for minutes after the 200: polling on meant every trio re-requesting
+    // its finished report every two seconds, nine devices at once, on a venue's wifi,
+    // while the presenter is talking over it.
+    handle = setInterval(() => {
+      if (arrived) return;
+      void load();
+    }, 2000);
+    // Ordering guard: load()'s continuation cannot run before this effect body finishes,
+    // so `handle` is always assigned by the time stop() needs it. If that ever stops
+    // being true, this catches it rather than leaving an interval running.
+    if (arrived) clearInterval(handle);
+
     return () => {
       cancelled = true;
-      clearInterval(handle);
+      if (handle !== undefined) clearInterval(handle);
     };
   }, [api, state.trioId, state.round]);
 
