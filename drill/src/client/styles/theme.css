@@ -178,6 +178,67 @@
   gap: 8px;
 }
 
+/* ── The flag sheet ────────────────────────────────────────────────────────
+   The form is pinned rather than inline, and it closes on save or cancel and
+   on nothing else. No backdrop and no dismiss-on-outside: the sequence it is
+   built for is a trio opening it from the memo, switching to the Document A
+   tab to find its evidence, typing that in and saving — so every gesture that
+   would normally close a sheet is a gesture this one has to survive.
+
+   Narrow: a sheet at the foot of the screen. It stops short of the bottom
+   rather than sitting flush on it, because the fixed submit bar is already
+   there and covering the round's hand-in button to write one flag is not a
+   trade worth making. 40dvh leaves the majority of the screen on the memo. */
+
+.flag-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 96px;
+  z-index: 30;
+  width: calc(100% - var(--space-4) * 2);
+  max-width: 528px;
+  margin: 0 auto;
+  max-height: 40dvh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-accent-100);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: vd-sheet-up 160ms ease-out;
+}
+
+.flag-sheet-head { display: flex; flex-direction: column; gap: var(--space-2); flex: 0 0 auto; }
+
+/* The only scrolling part. Keeping the actions out of it is what makes save
+   and cancel reachable with a phone's keyboard open over half the screen. */
+.flag-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.flag-sheet-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+@keyframes vd-sheet-up {
+  from { transform: translateY(12px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flag-sheet { animation: none; }
+}
+
 @media (min-width: 900px) {
   /* Why 900. Two documents need a readable measure side by side and the coach
      needs a column wide enough to hold a conversation; below roughly this the
@@ -242,11 +303,31 @@
   }
   .app-shell-drill .drill-submit-inner { max-width: none; }
 
-  /* The form opens directly under the memo instead of below however many flags
-     the trio has already written. Order, not a second render: the element does
-     not move in the DOM, so crossing the breakpoint mid-edit keeps the text. */
   .app-shell-drill .catch-head { order: -2; }
-  .app-shell-drill .catch-form { order: -1; }
+
+  /* Wide: not a bottom sheet at all, but a panel at the head of the memo column,
+     pinned to the top of that column's own scrollport so the memo scrolls under
+     it rather than carrying it away. Same element, same state, same DOM
+     position — order and position are all that change, which is why crossing
+     the breakpoint mid-edit keeps every character that has been typed.
+
+     There is no fixed bottom bar to avoid up here, so the sheet can take more
+     height; it still caps and scrolls internally so it can never swallow the
+     column it is pinned to. */
+  .app-shell-drill .flag-sheet {
+    order: -1;
+    position: sticky;
+    top: 0;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    z-index: 6;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    max-height: 46%;
+    animation: none;
+  }
 
   /* A genuine panel: full column height, transcript taking the slack, composer
      pinned at the foot. Four messages is not many, and a coach at the end of a
