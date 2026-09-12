@@ -137,12 +137,24 @@
 .app-bar-inner { max-width: 560px; margin: 0 auto; }
 
 .drill {
+  /* The fixed submit bar's height, declared once.
+     Two narrow-layout rules have to clear that bar and both used to carry their
+     own number for it: this element's bottom padding, and the flag sheet's
+     resting offset. A bar that changed height moved one and not the other. It
+     is declared here rather than on .app-shell-drill because .drill is the
+     element both rules are about and the one that always exists on this screen;
+     the sheet is a DOM descendant, so it inherits the value even though it is
+     positioned out of flow. */
+  --submit-bar-h: 96px;
+
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
   padding: var(--space-4);
-  /* Clears the fixed submit bar, which is out of flow. */
-  padding-bottom: 110px;
+  /* Clears the fixed submit bar, which is out of flow. The 14px is clearance
+     above the bar, not part of it — the sheet sits at the bar's height exactly,
+     the page's last line does not want to touch it. */
+  padding-bottom: calc(var(--submit-bar-h) + 14px);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -194,7 +206,7 @@
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 96px;
+  bottom: var(--submit-bar-h);
   z-index: 30;
   width: calc(100% - var(--space-4) * 2);
   max-width: 528px;
