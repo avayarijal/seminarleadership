@@ -53,10 +53,14 @@ CREATE TABLE IF NOT EXISTS trios (
   sessionId   TEXT    NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   name        TEXT    NOT NULL,
   resumeCode  TEXT    NOT NULL UNIQUE,
+  -- The round-1 scenario this group picked at enrolment (§11). Nullable on purpose:
+  -- a device that could not reach the lookup still joins, and start round 1 deals it
+  -- the thinnest scenario instead. Round 2 ignores this — everyone gets round2ScenarioId.
+  chosenScenarioId  TEXT,
   createdAt   INTEGER NOT NULL
 );
 
--- One per trio per round: the working unit.
+-- One per group per round: the working unit.
 CREATE TABLE IF NOT EXISTS trio_rounds (
   id              TEXT    NOT NULL PRIMARY KEY,
   trioId          TEXT    NOT NULL REFERENCES trios(id) ON DELETE CASCADE,
@@ -76,17 +80,17 @@ CREATE TABLE IF NOT EXISTS flags (
   id           TEXT    NOT NULL PRIMARY KEY,
   trioRoundId  TEXT    NOT NULL REFERENCES trio_rounds(id) ON DELETE CASCADE,
   claim        TEXT    NOT NULL,
-  -- Deliberately unconstrained: flags autosave as a trio types (D10) and the timer
+  -- Deliberately unconstrained: flags autosave as a group types (D10) and the timer
   -- submits whatever exists (D9), so a half-written flag must be storable. Empty
   -- evidence is a 422 at the API boundary, not a database error.
   evidence     TEXT    NOT NULL,
   source       TEXT    NOT NULL CHECK (source IN ('tap', 'typed')),
   -- Where in Document B this flag was tapped. Null for a flag typed by hand.
   -- Set at creation and never changed, like source: it records how the flag began,
-  -- so a trio editing the claim text keeps the sentence marked.
+  -- so a group editing the claim text keeps the sentence marked.
   -- This is a client convenience, not marking data. The audit agent matches on
   -- substance (§14.1) and must not read these to decide what a flag refers to — a
-  -- trio may tap one sentence and write about another.
+  -- group may tap one sentence and write about another.
   memoSpanPara      INTEGER,
   memoSpanSentence  INTEGER,
   createdAt    INTEGER NOT NULL,
@@ -103,10 +107,10 @@ CREATE TABLE IF NOT EXISTS coach_messages (
   failed       INTEGER NOT NULL DEFAULT 0 CHECK (failed IN (0, 1)),
   createdAt    INTEGER NOT NULL
 );
--- Transcripts are always read for one trio round, in order.
+-- Transcripts are always read for one group round, in order.
 CREATE INDEX IF NOT EXISTS idx_coach_messages_trioRound ON coach_messages (trioRoundId, createdAt);
 
--- At most one report per trio round; the UNIQUE constraint is also the lookup path.
+-- At most one report per group round; the UNIQUE constraint is also the lookup path.
 CREATE TABLE IF NOT EXISTS audit_reports (
   id                TEXT    NOT NULL PRIMARY KEY,
   trioRoundId       TEXT    NOT NULL UNIQUE REFERENCES trio_rounds(id) ON DELETE CASCADE,

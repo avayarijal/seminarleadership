@@ -1,12 +1,12 @@
 /**
- * Rimu Components Ltd (§16.1). Round 2, every trio.
+ * Rimu Components Ltd (§16.1). Round 2, every group.
  *
  * Transcribed verbatim from SCENARIO_CONTENT_SOURCE.md. The arithmetic errors are
  * deliberate: do not correct a figure, reword a sentence, or normalise punctuation.
  * Paragraph 2, sentence 1 carries a real em dash — it is significant.
  *
  * The bold sub-headings are single-sentence paragraphs: taggable, but carrying no keyed
- * claim, so a trio flagging one scores Unresolved.
+ * claim, so a group flagging one scores Unresolved.
  */
 import type { Scenario } from './types';
 import { SHARED_INSTRUCTIONS } from './instructions';

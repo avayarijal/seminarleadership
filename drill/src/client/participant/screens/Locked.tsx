@@ -3,9 +3,9 @@ import { Column } from './Chrome';
 /**
  * /locked — submitted, waiting on the room (G3).
  *
- * Reports are held, never trickled: a trio that submitted at minute two sits here until
+ * Reports are held, never trickled: a group that submitted at minute two sits here until
  * the presenter releases, even though its report finished server-side long before. The
- * counts are the server's — the prototype hard-coded 9 trios.
+ * counts are the server's — the prototype hard-coded 9 groups.
  */
 export const Locked = ({
   trioName,
@@ -42,7 +42,7 @@ export const Locked = ({
       </h2>
 
       <p style={{ margin: 0, opacity: 0.78, maxWidth: '34ch' }}>
-        Reports release when all trios are in —{' '}
+        Reports release when all groups are in —{' '}
         <strong>
           {submittedCount} of {expectedTrioCount}
         </strong>{' '}
@@ -78,7 +78,7 @@ export const Locked = ({
           alignItems: 'center',
         }}
       >
-        <span style={{ fontWeight: 600, fontSize: '14px' }}>Trio {trioName}</span>
+        <span style={{ fontWeight: 600, fontSize: '14px' }}>Group {trioName}</span>
         <span className="tag tag-accent">
           {flagCount} {flagCount === 1 ? 'flag submitted' : 'flags submitted'}
         </span>

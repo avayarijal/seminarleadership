@@ -2,7 +2,7 @@ import type { Flag } from '../../lib/api';
 import { flagCountLabel } from '../../lib/drill';
 
 /**
- * The catch list: what this trio has flagged so far, and the two controls for changing it.
+ * The catch list: what this group has flagged so far, and the two controls for changing it.
  *
  * Read-only by design. The form that writes a flag used to live here, inline, which put it
  * below the memo and below however many flags were already written — so every edit was a

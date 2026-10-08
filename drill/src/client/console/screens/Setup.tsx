@@ -12,9 +12,9 @@ import type { CreateSessionInput } from '../lib/api';
  * on delivery day means a shell prompt on a projector in front of a class. Four fields
  * and a button is the whole of it.
  *
- * There is deliberately no scenario control. §11 deals the round-1 memos across the
- * enrolled trios at start; choosing them here would turn that deal into a decision and
- * cost the even spread the aggregate chart is read from.
+ * There is deliberately no scenario control. The round-1 pool is sent as data and each
+ * group picks its own memo from it on /join (§11, D29) — the choice belongs to the group
+ * that has to defend it, not to the four people at the front.
  *
  * The two presets fill the fields; the fields are what gets sent. Nothing on this screen
  * is a fallback applied at submit — an empty or nonsensical field refuses rather than

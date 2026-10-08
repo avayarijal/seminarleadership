@@ -27,10 +27,10 @@ export interface GuardInput {
 }
 
 /**
- * §12's resolveParticipantRoute. The state argument stands in for the session, the trio
- * and the trio's round together — GET /trios/:id/state carries all three.
+ * §12's resolveParticipantRoute. The state argument stands in for the session, the group
+ * and the group's round together — GET /trios/:id/state carries all three.
  *
- * /reveal is never returned: it is reached from /report by the trio choosing to advance,
+ * /reveal is never returned: it is reached from /report by the group choosing to advance,
  * and the guard has no opinion about that. See revealIsAllowed.
  */
 export const resolveParticipantRoute = ({ trio, state }: GuardInput): ParticipantRoute => {
@@ -47,7 +47,7 @@ export const resolveParticipantRoute = ({ trio, state }: GuardInput): Participan
 };
 
 /**
- * The trio may advance from its report to the reveal. That is the one participant-driven
+ * The group may advance from its report to the reveal. That is the one participant-driven
  * move in the app, and it only holds while the guard still says /report — a new round
  * starting pulls every device back to /drill underneath it (§12).
  */

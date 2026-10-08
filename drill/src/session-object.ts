@@ -4,7 +4,7 @@ import { err, forbidden, ok, unauthenticated, wrongPhase, type Result } from './
 import { newId, newPresenterKey, newResumeCode, newSigningSecret } from './ids';
 import { mintToken, verifyToken } from './tokens';
 import type { Flag, FlagRow, FlagSource, MemoSpan, Phase, Round, SessionRow, SubmittedBy, TrioRow } from './types';
-import { errorTypesIn, getScenario, scenarioName as lookupScenarioName, sharedErrorTypes } from './content';
+import { ERROR_TYPES, errorTypesIn, getScenario, scenarioName as lookupScenarioName, sharedErrorTypes } from './content';
 import { askCoach, type CoachTurn } from './coach';
 import { SESSION_TAG, trioTag, type SessionEvent, type TrioEvent } from './events';
 import { requestAudit, type AuditableFlag, type AuditTurn } from './audit';
@@ -86,7 +86,7 @@ export interface SubmissionOutcome {
   alreadySubmitted: boolean;
   phase: Phase;
   submittedCount: number;
-  /** Trios enrolled. Never used to decide whether the round is over. */
+  /** Groups enrolled. Never used to decide whether the round is over. */
   expectedTrioCount: number;
 }
 
@@ -110,7 +110,7 @@ export interface SessionSummary {
 }
 
 /**
- * §10.3 GET /trios/:id/state. Everything here is either the trio's own metadata or a
+ * §10.3 GET /trios/:id/state. Everything here is either the group's own metadata or a
  * count. It reads flags only as a COUNT(*), never as text, and does not touch
  * audit_reports or coach_messages at all.
  */
@@ -123,9 +123,9 @@ export interface TrioState {
   /** Both ends of the round, so a device can render elapsed-versus-remaining (G5, D11). */
   startedAt: number | null;
   endsAt: number | null;
-  /** Null until the trio has a round in progress. */
+  /** Null until the group has a round in progress. */
   scenarioId: string | null;
-  /** Resolved from the content registry. Null while the trio has no round. */
+  /** Resolved from the content registry. Null while the group has no round. */
   scenarioName: string | null;
   coachRemaining: number | null;
   submittedAt: number | null;
@@ -149,25 +149,59 @@ export interface AggregateBar {
   outOf: number;
 }
 
-export interface TrueClaimFlag {
-  claimId: string;
-  scenarioId: string;
-  count: number;
-}
-
 export interface AggregateView {
   round: Round;
   trioCount: number;
   /** Reports that actually exist. If it is below trioCount, the chart says so. */
   reportsCounted: number;
   bars: AggregateBar[];
-  trueClaimFlags: TrueClaimFlag[];
+  /**
+   * How many false accusations the room made — a total, not a breakdown.
+   *
+   * This used to be `trueClaimFlags: [{claimId, scenarioId, count}]`. The chart only ever
+   * summed the counts, and claim identifiers remain forbidden on a projected screen even
+   * under the narrowed rule 4, so the ids are no longer sent at all. A payload that does
+   * not carry them cannot leak them.
+   */
+  trueClaimFlagCount: number;
 }
 
 export interface ComparisonView {
   sharedTypes: string[];
   round1: AggregateBar[];
   round2: AggregateBar[];
+}
+
+/**
+ * §14.4, the leaderboard. One group's result in one round.
+ *
+ * `errorTypes` are values from §15's fixed vocabulary and nothing else — never a claim
+ * id, never text lifted from a report. The vocabulary is a closed set of seven labels
+ * shared by every scenario, so projecting them says which *kind* of error a group caught
+ * without naming which sentence carried it.
+ */
+export interface LeaderboardRound {
+  score: number;
+  errorTypes: string[];
+  /** The audit failed and this score is a fallback 0 (§14.1). Marked, never hidden. */
+  degraded: boolean;
+}
+
+export interface LeaderboardRow {
+  trioName: string;
+  /** Null when that round is unreleased, or the group has no report for it. */
+  round1: LeaderboardRound | null;
+  round2: LeaderboardRound | null;
+  /** Null until both rounds are released. */
+  total: number | null;
+}
+
+export interface LeaderboardView {
+  round1Released: boolean;
+  round2Released: boolean;
+  rows: LeaderboardRow[];
+  /** Names tied at the top after the tie-break. Empty until round 2 is released. */
+  winners: string[];
 }
 
 export interface RevealView {
@@ -229,6 +263,24 @@ export interface FlagResult {
   flag: Flag;
 }
 
+/**
+ * One round-1 memo a group may pick on /join (§11).
+ *
+ * Every field here describes the *subject* of a memo, never its contents: which company,
+ * which industry, what the decision is about. Nothing in it names a claim, an error type,
+ * a ground truth, or how many planted errors the memo holds, so G1 is untouched — a group
+ * learns it is about to check a banking memo, which is exactly what it would learn on
+ * opening the document a moment later.
+ */
+export interface ScenarioChoice {
+  id: string;
+  name: string;
+  industry: string;
+  blurb: string;
+  /** How many groups have picked it so far. Shown live so the room can spread itself. */
+  chosenCount: number;
+}
+
 /** §10.2. Answer-free by construction. */
 export interface PublicState {
   sessionId: string;
@@ -237,7 +289,7 @@ export interface PublicState {
   /**
    * How long round 1 runs. Session data, not answer data: it says nothing about the
    * documents, the claims or anyone's flags, and the welcome brief on /join needs it to
-   * tell a trio how long it has before the round — and therefore `endsAt` — exists.
+   * tell a group how long it has before the round — and therefore `endsAt` — exists.
    */
   round1Seconds: number;
   endsAt: number | null;
@@ -245,6 +297,8 @@ export interface PublicState {
   expectedTrioCount: number;
   lateJoinOpen: boolean;
   reportsReleasedAt: number | null;
+  /** The round-1 choices, in the session's own pool order (D20). */
+  scenarios: ScenarioChoice[];
 }
 
 /**
@@ -273,16 +327,36 @@ export interface PresenterState {
 
 /* -- Helpers -------------------------------------------------------------- */
 
-/** Fisher-Yates over crypto randomness. Returns a new array. */
-const shuffle = <T>(items: readonly T[]): T[] => {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const random = new Uint32Array(1);
-    crypto.getRandomValues(random);
-    const j = (random[0] as number) % (i + 1);
-    [out[i], out[j]] = [out[j] as T, out[i] as T];
-  }
-  return out;
+// A Fisher-Yates shuffle used to live here, for D19's random round-1 deal. Groups now
+// pick their own memo (§11) and the only assignment left is thinnestScenario, which is
+// deterministic by design, so there is nothing left to randomise.
+
+/**
+ * Who wins the prize (§14.4).
+ *
+ * Highest total, then the most distinct error types caught across the two rounds, then
+ * it is a draw and every tied name comes back. The second step is a real tie-break
+ * rather than a coin toss — breadth across error types is the thing the seminar is
+ * about — and it uses only what the board already shows. If it still ties, the board
+ * says so and the presenter decides: inventing a hidden tie-breaker for a projected
+ * board would leave the room unable to see why it was settled the way it was.
+ */
+const winnersOf = (rows: readonly LeaderboardRow[], bothRoundsReleased: boolean): string[] => {
+  if (!bothRoundsReleased) return [];
+  const scored = rows.filter((row) => row.total !== null);
+  if (scored.length === 0) return [];
+
+  const best = Math.max(...scored.map((row) => row.total as number));
+  const top = scored.filter((row) => row.total === best);
+  if (top.length === 1) return [top[0]?.trioName as string];
+
+  const breadth = (row: LeaderboardRow): number =>
+    new Set([...(row.round1?.errorTypes ?? []), ...(row.round2?.errorTypes ?? [])]).size;
+  const widest = Math.max(...top.map(breadth));
+  return top
+    .filter((row) => breadth(row) === widest)
+    .map((row) => row.trioName)
+    .sort((a, b) => a.localeCompare(b));
 };
 
 const normaliseName = (name: string): string => name.trim().replace(/\s+/g, ' ');
@@ -301,22 +375,22 @@ const timingSafeEqual = (a: string, b: string): boolean => {
  * is safe to call twice and returns a typed Result rather than throwing.
  */
 export class SessionObject extends DurableObject<Env> {
-  /** Trio rounds with a coach call in flight; see coach() on why. */
+  /** Group rounds with a coach call in flight; see coach() on why. */
   private readonly coachInFlight = new Set<string>();
 
   /**
-   * Audit generation runs after submit, never during it (§14.1) — a trio must not wait
+   * Audit generation runs after submit, never during it (§14.1) — a group must not wait
    * on a model call at 0:00, and reports are held until release anyway (G3).
    *
    * CONCURRENCY IS 3, AND THE DRAIN IS A SINGLE LOOP. Both were paid for.
    *
    * This queue fires at its worst exactly when the room is least forgiving: at 0:00 the
-   * timer auto-submits every outstanding trio at once, so nine audits are requested
+   * timer auto-submits every outstanding group at once, so nine audits are requested
    * within a few milliseconds. An earlier version started a drain per enqueue and had
    * each drain recurse when the queue was non-empty. With one submission that is fine.
    * With nine it produced interleaved recursive drains that allocated until V8 gave up:
    * a 1.4 GB heap, "Reached heap limit", and the Workers runtime crashed and restarted.
-   * The nine-trio test is what caught it.
+   * The nine-group test is what caught it.
    *
    * So: exactly one drain runs at a time, and it takes the queue in batches of three.
    * Three is enough that nine reports finish in three rounds of calls, and few enough
@@ -324,7 +398,7 @@ export class SessionObject extends DurableObject<Env> {
    * limits in front of a class.
    *
    * Before raising the limit or simplifying the drain, run test/audit-flow.spec.ts's
-   * "produces a report for all nine trios submitted at once" — it asserts peak
+   * "produces a report for all nine groups submitted at once" — it asserts peak
    * concurrency, and it is the test that found this the first time.
    */
   private readonly auditQueue: string[] = [];
@@ -345,7 +419,7 @@ export class SessionObject extends DurableObject<Env> {
 
   /**
    * While a batch is open, session events are held and de-duplicated by type instead of
-   * sent. Only the alarm opens one: at 0:00 it submits every outstanding trio through
+   * sent. Only the alarm opens one: at 0:00 it submits every outstanding group through
    * the same write path a deliberate submit uses, and nine submission_count_changed
    * events in a few milliseconds would flicker the projected counter through every
    * intermediate value at the most-watched moment of the seminar (§10.5).
@@ -419,7 +493,7 @@ export class SessionObject extends DurableObject<Env> {
   }
 
   private trios(): TrioRow[] {
-    // Enrolment order. Two trios can share a millisecond, so createdAt alone is not a
+    // Enrolment order. Two groups can share a millisecond, so createdAt alone is not a
     // total order; rowid is SQLite's insertion order and breaks the tie deterministically.
     return this.sql
       .exec('SELECT * FROM trios ORDER BY createdAt ASC, rowid ASC')
@@ -461,7 +535,7 @@ export class SessionObject extends DurableObject<Env> {
   }
 
   /**
-   * §11: a trio admitted late is dealt the scenario currently held by the fewest trios.
+   * §11: a group admitted late is dealt the scenario currently held by the fewest groups.
    * Ties break on the order in round1ScenarioIds, so the same lobby state always deals
    * the same scenario.
    */
@@ -544,7 +618,7 @@ export class SessionObject extends DurableObject<Env> {
 
   /* -- 2. enrolTrio ------------------------------------------------------- */
 
-  async enrolTrio(input: { name: string }): Promise<Result<EnrolledTrio>> {
+  async enrolTrio(input: { name: string; scenarioId?: string | null }): Promise<Result<EnrolledTrio>> {
     const found = this.requireSession();
     if (!found.ok) return found;
     const session = found.value;
@@ -556,7 +630,16 @@ export class SessionObject extends DurableObject<Env> {
     }
 
     const name = normaliseName(input.name);
-    if (name === '') return err('invalid_name', 'A trio needs a name.', 422);
+    if (name === '') return err('invalid_name', 'A group needs a name.', 422);
+
+    // §11: the group's own pick, validated against the session's pool rather than
+    // against the content registry — the pool is session data (D20), and a pick outside
+    // it is a client out of step with this session, not a content error.
+    const pool = JSON.parse(session.round1ScenarioIds) as string[];
+    const chosen = input.scenarioId == null || input.scenarioId === '' ? null : input.scenarioId;
+    if (chosen !== null && !pool.includes(chosen)) {
+      return err('unknown_scenario', 'That memo is not one of this session\'s choices.', 422);
+    }
 
     const clash = this.sql
       .exec('SELECT id FROM trios WHERE lower(name) = lower(?) LIMIT 1', name)
@@ -572,22 +655,24 @@ export class SessionObject extends DurableObject<Env> {
 
     const trioId = newId();
     this.sql.exec(
-      'INSERT INTO trios (id, sessionId, name, resumeCode, createdAt) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO trios (id, sessionId, name, resumeCode, chosenScenarioId, createdAt) VALUES (?, ?, ?, ?, ?, ?)',
       trioId,
       session.id,
       name,
       resumeCode,
+      chosen,
       Date.now(),
     );
 
-    // Enrolling into a running round: the trio needs a TrioRound now, or it has
+    // Enrolling into a running round: the group needs a TrioRound now, or it has
     // nothing to work in and cannot be counted as outstanding by the alarm.
     let scenarioId: string | null = null;
     if (session.phase === 'live') {
       const budget = session.round === 1 ? session.round1CoachBudget : session.round2CoachBudget;
       scenarioId =
         session.round === 1
-          ? this.thinnestScenario(JSON.parse(session.round1ScenarioIds) as string[], 1)
+          ? // The pick if there is one; otherwise the thinnest, exactly as before.
+            (chosen ?? this.thinnestScenario(pool, 1))
           : session.round2ScenarioId;
       this.createTrioRound(trioId, session.round, scenarioId, budget);
     }
@@ -615,15 +700,15 @@ export class SessionObject extends DurableObject<Env> {
     const rows = this.sql
       .exec('SELECT * FROM trios WHERE upper(resumeCode) = upper(?) LIMIT 1', input.resumeCode.trim())
       .toArray();
-    const trio = rows[0] as TrioRow | undefined;
-    if (!trio) return err('not_found', 'No trio has that resume code.', 404);
+    const group = rows[0] as TrioRow | undefined;
+    if (!group) return err('not_found', 'No group has that resume code.', 404);
 
     const trioToken = await mintToken(session.signingSecret, {
       role: 'trio',
       sessionId: session.id,
-      trioId: trio.id,
+      trioId: group.id,
     });
-    return ok({ trioId: trio.id, trioToken, name: trio.name, resumeCode: trio.resumeCode });
+    return ok({ trioId: group.id, trioToken, name: group.name, resumeCode: group.resumeCode });
   }
 
   /* -- 4. startRound1 ----------------------------------------------------- */
@@ -636,17 +721,23 @@ export class SessionObject extends DurableObject<Env> {
     if (session.phase !== 'lobby') return wrongPhase("'lobby'", session.phase);
 
     const trios = this.trios();
-    if (trios.length === 0) return err('no_trios', 'No trios are enrolled.', 409);
+    if (trios.length === 0) return err('no_trios', 'No groups are enrolled.', 409);
 
     const scenarioIds = JSON.parse(session.round1ScenarioIds) as string[];
     if (scenarioIds.length === 0) return err('no_scenarios', 'This session has no round-1 scenarios.', 409);
 
-    // §11: deal round-robin over a shuffled order, so the spread is even by
-    // construction rather than by luck.
-    const order = shuffle(scenarioIds);
+    // §11: each group works the memo it picked at enrolment.
+    //
+    // thinnestScenario survives as the fallback, not as dead code: a device that never
+    // reached the lookup has no pick, and a stored pick can name a scenario since
+    // dropped from the pool. Either way the group still gets a memo. Because it counts
+    // the trio_rounds already inserted by this loop — picks included — an unpicked group
+    // fills the thinnest gap rather than piling onto the pool's first id.
     const assignments: Assignment[] = [];
-    trios.forEach((trio, index) => {
-      const scenarioId = order[index % order.length] as string;
+    for (const trio of trios) {
+      const picked = trio.chosenScenarioId;
+      const scenarioId =
+        picked !== null && scenarioIds.includes(picked) ? picked : this.thinnestScenario(scenarioIds, 1);
       this.createTrioRound(trio.id, 1, scenarioId, session.round1CoachBudget);
       assignments.push({
         trioId: trio.id,
@@ -654,7 +745,7 @@ export class SessionObject extends DurableObject<Env> {
         scenarioId,
         scenarioName: lookupScenarioName(scenarioId),
       });
-    });
+    }
 
     const { startedAt, endsAt } = this.startLiveRound(session, 1, session.round1Seconds);
     this.sql.exec('UPDATE sessions SET expectedTrioCount = ? WHERE id = ?', trios.length, session.id);
@@ -684,11 +775,11 @@ export class SessionObject extends DurableObject<Env> {
       .exec('SELECT * FROM trio_rounds WHERE trioId = ? AND round = ? LIMIT 1', input.trioId, session.round)
       .toArray();
     const trioRound = rows[0] as { id: string; submittedAt: number | null; submittedBy: SubmittedBy | null } | undefined;
-    if (!trioRound) return err('not_found', 'That trio has no round in progress.', 404);
+    if (!trioRound) return err('not_found', 'That group has no round in progress.', 404);
 
     // A deliberate submit requires every flag to carry evidence — that is the whole
     // point of the exercise. The timer never applies this: D9 captures whatever exists
-    // at 0:00, and an unfinished flag must not be able to block a trio's submission.
+    // at 0:00, and an unfinished flag must not be able to block a group's submission.
     if (input.by === 'trio' && trioRound.submittedAt === null) {
       const incomplete = this.sql
         .exec(
@@ -723,7 +814,7 @@ export class SessionObject extends DurableObject<Env> {
         submittedBy,
         trioRound.id,
       );
-      // §14.1: the audit runs after this returns, never inside it. A trio must not wait
+      // §14.1: the audit runs after this returns, never inside it. A group must not wait
       // on a model call at 0:00, and reports are held until release anyway (G3).
       // Recorded as owed first, so an eviction before the report lands is recoverable.
       this.sql.exec('UPDATE trio_rounds SET auditOwed = 1 WHERE id = ?', trioRound.id);
@@ -764,10 +855,10 @@ export class SessionObject extends DurableObject<Env> {
    * after the phase already moved on does nothing at all.
    *
    * This method owns no writes of its own. It selects who is outstanding and hands
-   * each one to submitTrioRound, so the timer path and a trio's own submit are the
+   * each one to submitTrioRound, so the timer path and a group's own submit are the
    * same path. Every rule that method enforces — and everything later phases add to
    * it, such as event broadcast and audit queueing — applies to the timer too, which
-   * carries most of the trios.
+   * carries most of the groups.
    */
   async onAlarm(): Promise<AlarmOutcome> {
     const session = this.readSession();
@@ -787,7 +878,7 @@ export class SessionObject extends DurableObject<Env> {
       )
       .toArray();
 
-    // One event for the whole expiry, not one per trio (§10.5).
+    // One event for the whole expiry, not one per group (§10.5).
     let autoSubmitted = 0;
     await this.coalescing(async () => {
       for (const row of outstanding) {
@@ -849,7 +940,7 @@ export class SessionObject extends DurableObject<Env> {
     if (session.phase !== 'released') return wrongPhase("'released'", session.phase);
     if (session.round !== 1) return err('wrong_phase', 'Round 2 has already started.', 409);
 
-    // Every enrolled trio gets a round-2 round, including any that never submitted
+    // Every enrolled group gets a round-2 round, including any that never submitted
     // in round 1 or were admitted late and never active (§9).
     const trios = this.trios();
     const assignments: Assignment[] = [];
@@ -903,7 +994,37 @@ export class SessionObject extends DurableObject<Env> {
       expectedTrioCount: session.expectedTrioCount,
       lateJoinOpen: session.lateJoinOpen === 1,
       reportsReleasedAt: session.reportsReleasedAt,
+      scenarios: this.scenarioChoices(session),
     });
+  }
+
+  /**
+   * The round-1 choices for /join, built from the session's pool rather than from the
+   * content registry — so dropping a scenario from `round1ScenarioIds` removes it from
+   * the picker with no code change (D20). An id in the pool with no registered content
+   * is skipped rather than rendered as a blank card.
+   */
+  private scenarioChoices(session: SessionRow): ScenarioChoice[] {
+    const counts = new Map<string, number>();
+    for (const row of this.sql
+      .exec('SELECT chosenScenarioId AS id, count(*) AS n FROM trios WHERE chosenScenarioId IS NOT NULL GROUP BY chosenScenarioId')
+      .toArray()) {
+      counts.set(String(row['id']), Number(row['n']));
+    }
+
+    const choices: ScenarioChoice[] = [];
+    for (const id of JSON.parse(session.round1ScenarioIds) as string[]) {
+      const scenario = getScenario(id);
+      if (!scenario) continue;
+      choices.push({
+        id: scenario.id,
+        name: scenario.name,
+        industry: scenario.industry,
+        blurb: scenario.blurb,
+        chosenCount: counts.get(id) ?? 0,
+      });
+    }
+    return choices;
   }
 
   /**
@@ -945,13 +1066,13 @@ export class SessionObject extends DurableObject<Env> {
   /* -- flags (§10.3, §8.4) -------------------------------------------------- */
 
   /**
-   * The gate for READING a trio's own round. A trio may read its list at any point
-   * after its round exists, submitted or not: the locked screen shows a trio what it
+   * The gate for READING a group's own round. A group may read its list at any point
+   * after its round exists, submitted or not: the locked screen shows a group what it
    * handed in. Before the round starts there is simply nothing to read.
    */
   private readableRound(session: SessionRow, trioId: string): Result<{ id: string; submittedAt: number | null }> {
     const trioRows = this.sql.exec('SELECT id FROM trios WHERE id = ? LIMIT 1', trioId).toArray();
-    if (trioRows.length === 0) return err('not_found', 'No such trio in this session.', 404);
+    if (trioRows.length === 0) return err('not_found', 'No such group in this session.', 404);
 
     const rows = this.sql
       .exec(
@@ -961,7 +1082,7 @@ export class SessionObject extends DurableObject<Env> {
       )
       .toArray();
     const trioRound = rows[0] as { id: string; submittedAt: number | null } | undefined;
-    if (!trioRound) return err('round_not_started', 'This trio has no round in progress.', 409);
+    if (!trioRound) return err('round_not_started', 'This group has no round in progress.', 409);
     return ok(trioRound);
   }
 
@@ -982,10 +1103,10 @@ export class SessionObject extends DurableObject<Env> {
   }
 
   /**
-   * Looks up one of this trio round's own flags.
+   * Looks up one of this group round's own flags.
    *
-   * A flag belonging to another trio is 404, not 403: a 403 would confirm the id
-   * exists, which is enough to probe another trio's list.
+   * A flag belonging to another group is 404, not 403: a 403 would confirm the id
+   * exists, which is enough to probe another group's list.
    */
   /** Storage keeps the span as two columns; the API speaks in one object or null. */
   private static toFlag(row: FlagRow): Flag {
@@ -1000,7 +1121,7 @@ export class SessionObject extends DurableObject<Env> {
   }
 
   /**
-   * A memoSpan must point at a sentence that exists in the memo this trio was dealt.
+   * A memoSpan must point at a sentence that exists in the memo this group was dealt.
    * An out-of-range span would mark nothing and silently mislead the device, so it is
    * refused rather than stored.
    */
@@ -1040,7 +1161,7 @@ export class SessionObject extends DurableObject<Env> {
   }
 
   private flagsFor(trioRoundId: string): Flag[] {
-    // Same ordering rule as trios: createdAt can tie within a millisecond, rowid cannot.
+    // Same ordering rule as groups: createdAt can tie within a millisecond, rowid cannot.
     return (
       this.sql
         .exec('SELECT * FROM flags WHERE trioRoundId = ? ORDER BY createdAt ASC, rowid ASC', trioRoundId)
@@ -1083,7 +1204,7 @@ export class SessionObject extends DurableObject<Env> {
       span = checked.value;
     }
 
-    // evidence is stored exactly as given, empty included: a trio part-way through
+    // evidence is stored exactly as given, empty included: a group part-way through
     // typing at 0:00 must have its flag persisted, not refused (§8.4, D9, D10).
     const id = newId();
     const now = Date.now();
@@ -1121,7 +1242,7 @@ export class SessionObject extends DurableObject<Env> {
     if (!existing.ok) return existing;
 
     // Neither source nor memoSpan is ever updated: both record how the flag began.
-    // Keeping the span through an edit is the whole point — a trio rewording its claim
+    // Keeping the span through an edit is the whole point — a group rewording its claim
     // must not lose the mark on the sentence it came from.
     const claim = input.claim ?? existing.value.claim;
     const evidence = input.evidence ?? existing.value.evidence;
@@ -1160,7 +1281,7 @@ export class SessionObject extends DurableObject<Env> {
    * Anything submitted whose report never landed, queued again.
    *
    * Called once as the object is constructed. An object evicted between a submit and its
-   * report would otherwise lose that work with nothing to notice it: the trio sees a
+   * report would otherwise lose that work with nothing to notice it: the group sees a
    * 202 forever, and only if something reads the endpoint at all.
    */
   private resumeOwedAudits(): void {
@@ -1170,7 +1291,7 @@ export class SessionObject extends DurableObject<Env> {
     for (const row of owed) this.enqueueAudit(String(row['id']));
   }
 
-  /** Adds a trio round to the audit queue unless it is already queued or reported. */
+  /** Adds a group round to the audit queue unless it is already queued or reported. */
   private enqueueAudit(trioRoundId: string): void {
     if (this.auditQueued.has(trioRoundId)) return;
     if (this.reportRowFor(trioRoundId)) return;
@@ -1223,7 +1344,7 @@ export class SessionObject extends DurableObject<Env> {
   }
 
   /**
-   * One trio's report. Retries once, then stores a degraded report (§14.1) — a trio
+   * One group's report. Retries once, then stores a degraded report (§14.1) — a group
    * always gets something, and it always says what it is.
    */
   private async generateReport(trioRoundId: string): Promise<void> {
@@ -1241,7 +1362,7 @@ export class SessionObject extends DurableObject<Env> {
       flagId: flag.id,
       claim: flag.claim,
       evidence: flag.evidence,
-      // memoSpan is deliberately absent: it anchors a mark in the UI, and a trio may tap
+      // memoSpan is deliberately absent: it anchors a mark in the UI, and a group may tap
       // one sentence and write about another. Matching is by substance (§14.1).
     }));
 
@@ -1270,7 +1391,7 @@ export class SessionObject extends DurableObject<Env> {
 
     const report = resolved ?? degradedReport(scenario.claims, flags);
     if (report.discarded.length > 0) {
-      // Kept in the log, never in the report: a trio should not read about the marker.
+      // Kept in the log, never in the report: a group should not read about the marker.
       console.warn('audit discarded', { trioRoundId, discarded: report.discarded });
     }
 
@@ -1301,7 +1422,7 @@ export class SessionObject extends DurableObject<Env> {
   }
 
   /**
-   * §10.3. Held until that round's reports are released (G3): a trio that submitted at
+   * §10.3. Held until that round's reports are released (G3): a group that submitted at
    * minute two waits with everyone else, even though its report finished long before.
    */
   async getReport(input: { trioId: string; round?: Round }): Promise<Result<AuditReportView | 'generating'>> {
@@ -1313,13 +1434,13 @@ export class SessionObject extends DurableObject<Env> {
     if (round !== 1 && round !== 2) return err('malformed_body', "'round' must be 1 or 2.", 422);
 
     const trioRows = this.sql.exec('SELECT id FROM trios WHERE id = ? LIMIT 1', input.trioId).toArray();
-    if (trioRows.length === 0) return err('not_found', 'No such trio in this session.', 404);
+    if (trioRows.length === 0) return err('not_found', 'No such group in this session.', 404);
 
     const roundRows = this.sql
       .exec('SELECT id FROM trio_rounds WHERE trioId = ? AND round = ? LIMIT 1', input.trioId, round)
       .toArray();
     const trioRound = roundRows[0];
-    if (!trioRound) return err('not_found', 'That trio has no such round.', 404);
+    if (!trioRound) return err('not_found', 'That group has no such round.', 404);
 
     // A past round was necessarily released — round 2 can only start from 'released' —
     // so round 1's report stays readable during round 2 (§10.3, G9).
@@ -1329,7 +1450,7 @@ export class SessionObject extends DurableObject<Env> {
     const row = this.reportRowFor(String(trioRound['id']));
     if (!row) {
       // Submitted but unreported: the object may have been evicted mid-generation, so
-      // ask again rather than leaving the trio on a permanent 202.
+      // ask again rather than leaving the group on a permanent 202.
       this.enqueueAudit(String(trioRound['id']));
       return ok('generating');
     }
@@ -1354,7 +1475,7 @@ export class SessionObject extends DurableObject<Env> {
    *
    * Held to exactly the same rule as the report: released for that round, or a past
    * round of a session that has moved on. Round 2's answers stay sealed while round 2
-   * is being worked, which is what G9 is for — the trio has already seen round 1's
+   * is being worked, which is what G9 is for — the group has already seen round 1's
    * reveal by then, and nothing about Rimu may leak from it.
    */
   async getReveal(input: { trioId: string; round?: Round }): Promise<Result<RevealView>> {
@@ -1366,13 +1487,13 @@ export class SessionObject extends DurableObject<Env> {
     if (round !== 1 && round !== 2) return err('malformed_body', "'round' must be 1 or 2.", 422);
 
     const trioRows = this.sql.exec('SELECT id FROM trios WHERE id = ? LIMIT 1', input.trioId).toArray();
-    if (trioRows.length === 0) return err('not_found', 'No such trio in this session.', 404);
+    if (trioRows.length === 0) return err('not_found', 'No such group in this session.', 404);
 
     const roundRows = this.sql
       .exec('SELECT scenarioId FROM trio_rounds WHERE trioId = ? AND round = ? LIMIT 1', input.trioId, round)
       .toArray();
     const trioRound = roundRows[0];
-    if (!trioRound) return err('not_found', 'That trio has no such round.', 404);
+    if (!trioRound) return err('not_found', 'That group has no such round.', 404);
 
     const released = round < session.round || (round === session.round && session.reportsReleasedAt !== null);
     if (!released) return err('forbidden', 'The reveal opens when the presenter releases reports.', 403);
@@ -1402,7 +1523,7 @@ export class SessionObject extends DurableObject<Env> {
   /**
    * One round's pooled result.
    *
-   * Counts come only from reports that exist. A trio whose audit failed is absent from
+   * Counts come only from reports that exist. A group whose audit failed is absent from
    * both the numerator and the denominator of every bar, and `reportsCounted` says how
    * many were counted — the chart must not quietly divide by nine when it has eight.
    */
@@ -1424,14 +1545,14 @@ export class SessionObject extends DurableObject<Env> {
 
     const caughtByType = new Map<string, number>();
     const outOfByType = new Map<string, number>();
-    const trueFlags = new Map<string, TrueClaimFlag>();
+    let trueClaimFlagCount = 0;
 
     for (const trioRound of counted) {
       const scenario = getScenario(trioRound.scenarioId);
       if (!scenario) continue;
       const report = reports.get(trioRound.id) as { caught: Array<{ errorType: string }>; falseAccusations: Array<{ claimId: string }> };
 
-      // A trio can only be counted against a bar its own memo carried. Pooling across
+      // A group can only be counted against a bar its own memo carried. Pooling across
       // scenarios works because the three round-1 packs share five error types (§15).
       for (const errorType of errorTypesIn(scenario)) {
         outOfByType.set(errorType, (outOfByType.get(errorType) ?? 0) + 1);
@@ -1439,17 +1560,12 @@ export class SessionObject extends DurableObject<Env> {
       for (const entry of new Set(report.caught.map((each) => each.errorType))) {
         caughtByType.set(entry, (caughtByType.get(entry) ?? 0) + 1);
       }
-      for (const entry of report.falseAccusations) {
-        const key = `${trioRound.scenarioId}:${entry.claimId}`;
-        const existing = trueFlags.get(key);
-        if (existing) existing.count += 1;
-        else trueFlags.set(key, { claimId: entry.claimId, scenarioId: trioRound.scenarioId, count: 1 });
-      }
+      trueClaimFlagCount += report.falseAccusations.length;
     }
 
     const bars: AggregateBar[] = [...outOfByType.entries()]
       .map(([errorType, outOf]) => ({ errorType, caughtCount: caughtByType.get(errorType) ?? 0, outOf }))
-      // Most-caught first, so the debrief walks from what most trios found down to what
+      // Most-caught first, so the debrief walks from what most groups found down to what
       // almost nobody did (§14.2). Ties break on name, so the order is reproducible.
       .sort((a, b) => b.caughtCount - a.caughtCount || a.errorType.localeCompare(b.errorType));
 
@@ -1458,7 +1574,7 @@ export class SessionObject extends DurableObject<Env> {
       trioCount: rounds.length,
       reportsCounted: counted.length,
       bars,
-      trueClaimFlags: [...trueFlags.values()].sort((a, b) => b.count - a.count || a.claimId.localeCompare(b.claimId)),
+      trueClaimFlagCount,
     };
   }
 
@@ -1507,13 +1623,96 @@ export class SessionObject extends DurableObject<Env> {
     });
   }
 
+  /* -- the leaderboard (§14.4) ---------------------------------------------- */
+
+  /**
+   * The prize board: every group's score in each released round, and the total.
+   *
+   * This is the one payload that pairs a group's name with its score on a projected
+   * screen, which rule 4 allowed only after being narrowed for it. What keeps the
+   * narrowing honest is what is NOT read here: nothing touches the flags table, the
+   * coach transcript, or the claim, groundTruth, evidence and flagId fields that sit in
+   * the report's own JSON. Only `score`, `degraded` and the error-type labels inside
+   * `caught` are read, and each error type is checked against §15's vocabulary before it
+   * goes out, so a malformed report cannot turn into free text on the wall.
+   *
+   * Each round is gated independently: round 1 appears at the first debrief, round 2 and
+   * the total only at the end. Before either is released this is a 403, not an empty board.
+   */
+  async getLeaderboard(): Promise<Result<LeaderboardView>> {
+    const found = this.requireSession();
+    if (!found.ok) return found;
+    const session = found.value;
+
+    const round1Released = this.roundIsReleased(session, 1);
+    const round2Released = this.roundIsReleased(session, 2);
+    if (!round1Released && !round2Released) {
+      return err('forbidden', 'The leaderboard opens when the presenter releases reports.', 403);
+    }
+
+    // trioRoundId → the three fields the board is allowed to know.
+    const reports = new Map<string, { score: number; degraded: boolean; errorTypes: string[] }>();
+    for (const row of this.sql.exec('SELECT trioRoundId, score, degraded, caught FROM audit_reports').toArray()) {
+      const caught = JSON.parse(String(row['caught'])) as Array<{ errorType?: unknown }>;
+      const errorTypes = [
+        ...new Set(
+          caught
+            .map((each) => String(each.errorType))
+            // §15's closed vocabulary is the filter. Anything else is a malformed report,
+            // and the board drops it rather than projecting it.
+            .filter((errorType) => (ERROR_TYPES as readonly string[]).includes(errorType)),
+        ),
+      ].sort();
+      reports.set(String(row['trioRoundId']), {
+        score: Number(row['score']),
+        degraded: Number(row['degraded']) === 1,
+        errorTypes,
+      });
+    }
+
+    // trioId → round → that round's result, for the rounds that are released.
+    const byTrio = new Map<string, Map<Round, LeaderboardRound>>();
+    for (const row of this.sql.exec('SELECT id, trioId, round FROM trio_rounds').toArray()) {
+      const round = Number(row['round']) as Round;
+      if (round === 1 ? !round1Released : !round2Released) continue;
+      const report = reports.get(String(row['id']));
+      if (!report) continue;
+      const trioId = String(row['trioId']);
+      const rounds = byTrio.get(trioId) ?? new Map<Round, LeaderboardRound>();
+      rounds.set(round, report);
+      byTrio.set(trioId, rounds);
+    }
+
+    const rows: LeaderboardRow[] = this.trios().map((group) => {
+      const rounds = byTrio.get(group.id);
+      const round1 = rounds?.get(1) ?? null;
+      const round2 = rounds?.get(2) ?? null;
+      return {
+        trioName: group.name,
+        round1,
+        round2,
+        // A total only means something once both rounds are in. Until then the board
+        // shows the rounds it has and no running sum, which would read as a standing.
+        total: round1Released && round2Released ? (round1?.score ?? 0) + (round2?.score ?? 0) : null,
+      };
+    });
+
+    // Highest first, so the board reads as a board. Ties break on name, so two runs of
+    // the same session order the rows identically.
+    const rank = (row: LeaderboardRow): number =>
+      row.total ?? (round2Released ? row.round2?.score : row.round1?.score) ?? Number.NEGATIVE_INFINITY;
+    rows.sort((a, b) => rank(b) - rank(a) || a.trioName.localeCompare(b.trioName));
+
+    return ok({ round1Released, round2Released, rows, winners: winnersOf(rows, round1Released && round2Released) });
+  }
+
   /* -- the coach (§13) ------------------------------------------------------ */
 
   /**
    * One coach exchange.
    *
    * The budget is spent on the server and only on a reply that arrived (G4, G6, D12,
-   * D13). A failure of any kind — timeout, API error, empty body — costs the trio
+   * D13). A failure of any kind — timeout, API error, empty body — costs the group
    * nothing, is stored as a failed attempt, and is reported as 503.
    *
    * Note what is NOT passed to askCoach: no scenario, no document, no claim. The
@@ -1560,7 +1759,7 @@ export class SessionObject extends DurableObject<Env> {
     }
 
     if (!outcome.ok) {
-      // Stored so the transcript shows the trio did ask, and so the audit agent later
+      // Stored so the transcript shows the group did ask, and so the audit agent later
       // sees a round where the coach was unavailable rather than unused.
       this.sql.exec(
         `INSERT INTO coach_messages (id, trioRoundId, role, body, failed, createdAt)
@@ -1607,7 +1806,7 @@ export class SessionObject extends DurableObject<Env> {
   }
 
   /**
-   * The trio's conversation for THIS round only, failed attempts excluded: a message
+   * The group's conversation for THIS round only, failed attempts excluded: a message
    * that got no reply would otherwise appear as an unanswered turn and skew the next
    * one.
    */
@@ -1647,7 +1846,7 @@ export class SessionObject extends DurableObject<Env> {
     return count;
   }
 
-  /** The transcript a device renders, failed attempts included so the trio sees them. */
+  /** The transcript a device renders, failed attempts included so the group sees them. */
   async getCoachTranscript(input: { trioId: string }): Promise<Result<{ messages: CoachTranscriptEntry[] }>> {
     const found = this.requireSession();
     if (!found.ok) return found;
@@ -1676,7 +1875,7 @@ export class SessionObject extends DurableObject<Env> {
   /* -- documents (§10.3, G1) ------------------------------------------------ */
 
   /**
-   * The two documents for the trio's current round, and the drill instructions.
+   * The two documents for the group's current round, and the drill instructions.
    *
    * G1: this is the payload a participant device holds for the whole round, so it
    * carries no claim data of any kind — no claims array, no count, no errorType, no
@@ -1798,7 +1997,7 @@ export class SessionObject extends DurableObject<Env> {
     return ok({ sessionId: session.id, phase: session.phase, round: session.round, round1Seconds, round2Seconds });
   }
 
-  /* -- trio read model ----------------------------------------------------- */
+  /* -- group read model ----------------------------------------------------- */
 
   async getTrioState(input: { trioId: string }): Promise<Result<TrioState>> {
     const found = this.requireSession();
@@ -1806,15 +2005,15 @@ export class SessionObject extends DurableObject<Env> {
     const session = found.value;
 
     const trioRows = this.sql.exec('SELECT * FROM trios WHERE id = ? LIMIT 1', input.trioId).toArray();
-    const trio = trioRows[0] as TrioRow | undefined;
-    if (!trio) return err('not_found', 'No such trio in this session.', 404);
+    const group = trioRows[0] as TrioRow | undefined;
+    if (!group) return err('not_found', 'No such group in this session.', 404);
 
-    // The trio's round for the session's current round. Absent in the lobby, and
-    // absent for a trio enrolled in round 2 asking about round 1.
+    // The group's round for the session's current round. Absent in the lobby, and
+    // absent for a group enrolled in round 2 asking about round 1.
     const roundRows = this.sql
       .exec(
         'SELECT id, scenarioId, coachRemaining, submittedAt FROM trio_rounds WHERE trioId = ? AND round = ? LIMIT 1',
-        trio.id,
+        group.id,
         session.round,
       )
       .toArray();
@@ -1829,9 +2028,9 @@ export class SessionObject extends DurableObject<Env> {
     }
 
     return ok({
-      trioId: trio.id,
-      name: trio.name,
-      resumeCode: trio.resumeCode,
+      trioId: group.id,
+      name: group.name,
+      resumeCode: group.resumeCode,
       phase: session.phase,
       round: session.round,
       startedAt: session.startedAt,
@@ -1872,13 +2071,13 @@ export class SessionObject extends DurableObject<Env> {
 
     const asTrio = await this.verifyTrio(token);
     if (asTrio.ok) {
-      // A trio subscribes to the session channel and its own trio channel. There is no
-      // parameter by which it could ask for another trio's — the tag comes from the
+      // A group subscribes to the session channel and its own group channel. There is no
+      // parameter by which it could ask for another group's — the tag comes from the
       // verified token, never from the URL.
       tags.push(trioTag(asTrio.value.trioId));
     } else {
       const asPresenter = await this.verifyPresenter(token);
-      // A presenter gets the session channel only: no trio channel exists for it to
+      // A presenter gets the session channel only: no group channel exists for it to
       // join, so no flag text or coach budget can reach a projected screen (G2, G7).
       if (!asPresenter.ok) return new Response('Forbidden', { status: 403 });
     }

@@ -8,7 +8,7 @@ import { LIVE } from '../copy';
  * /console/live — one screen for the running round, the all-submitted state, and the
  * moment after release.
  *
- * Deliberately one screen (§12): the projected view must never swap while trios are
+ * Deliberately one screen (§12): the projected view must never swap while groups are
  * working. Controls appear within it as they become available rather than the screen
  * changing underneath the room.
  */

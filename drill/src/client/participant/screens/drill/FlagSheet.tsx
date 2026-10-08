@@ -18,10 +18,10 @@ export interface DraftFlag {
  * It used to sit inline in the catch list, below the memo. That made every flag a scroll
  * down to write and a scroll back up to read, and the flagged-sentence glyph has just made
  * acting on an existing flag cheap enough that the trip is the expensive part. So the form
- * is lifted out and pinned: the memo stays where it was, and the form comes to the trio.
+ * is lifted out and pinned: the memo stays where it was, and the form comes to the group.
  *
  * Not autosaved (D10, §10.4). Nothing reaches the server until save is pressed; cancel
- * discards without a request. Save requires a claim but not evidence — a trio marks the
+ * discards without a request. Save requires a claim but not evidence — a group marks the
  * suspicious sentences fast, then justifies each against the fact sheet, which is the only
  * way an eight-minute round actually gets worked.
  *
@@ -46,7 +46,7 @@ export const FlagSheet = ({
   draft: DraftFlag;
   /**
    * The memo sentence this flag points at, resolved from its span by the caller — not
-   * `draft.claim`, which is the trio's own words and drifts from the sentence the moment
+   * `draft.claim`, which is the group's own words and drifts from the sentence the moment
    * they reword it. Null for a flag typed by hand, which points at nothing.
    */
   sentence: string | null;
@@ -71,7 +71,7 @@ export const FlagSheet = ({
       <div className="flag-sheet-head">
         <div style={{ fontWeight: 600, fontSize: '14px' }}>{draft.flagId ? 'Edit flag' : 'Add flag'}</div>
 
-        {/* The context slot. A trio opens this sheet, switches to the fact sheet to find
+        {/* The context slot. A group opens this sheet, switches to the fact sheet to find
             its evidence, and comes back — by which point the sentence is on the other tab
             or scrolled away. Quoting it here is what keeps the two documents comparable
             while only one of them is on screen. */}
@@ -91,9 +91,9 @@ export const FlagSheet = ({
           </blockquote>
         ) : (
           /* §8: a flag with no memoSpan marks nothing on the memo, which is correct and
-             completely invisible — a trio watches a tapped sentence light up, adds one by
+             completely invisible — a group watches a tapped sentence light up, adds one by
              hand, and sees nothing happen. The system's voice, so sage rather than
-             terracotta (TOKENS.md): this is the rule speaking, not the trio's own mark. */
+             terracotta (TOKENS.md): this is the rule speaking, not the group's own mark. */
           <p
             data-flag-sheet-typed-note="true"
             style={{
@@ -111,7 +111,7 @@ export const FlagSheet = ({
         )}
       </div>
 
-      {/* The only part that scrolls. Everything a trio needs to finish and dismiss the
+      {/* The only part that scrolls. Everything a group needs to finish and dismiss the
           sheet is outside it, which is what keeps save and cancel reachable when a phone's
           keyboard is covering half the screen. */}
       <div className="flag-sheet-body">

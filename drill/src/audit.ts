@@ -2,7 +2,7 @@
  * The audit agent (§14.1).
  *
  * The model's job is narrow on purpose: categorise each submitted flag into one of the
- * four outcomes, and write one sentence about how the trio worked. It does not score, it
+ * four outcomes, and write one sentence about how the group worked. It does not score, it
  * does not count, and it does not decide what was missed.
  *
  * Everything numeric is computed here in TypeScript from the categorised flags. A wrong
@@ -24,9 +24,9 @@ export const AUDIT_TIMEOUT_MS = 30_000;
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-export const AUDIT_SYSTEM_PROMPT = `You mark one trio's work in a verification drill. A trio checked an AI-drafted memo against a source fact sheet and submitted flags. You are given the answer key for that memo, the trio's flags, and their conversation with a method coach.
+export const AUDIT_SYSTEM_PROMPT = `You mark one group's work in a verification drill. A group checked an AI-drafted memo against a source fact sheet and submitted flags. You are given the answer key for that memo, the group's flags, and their conversation with a method coach.
 
-YOUR ONLY JOB: put every submitted flag into exactly one outcome, and write one sentence about how this trio worked.
+YOUR ONLY JOB: put every submitted flag into exactly one outcome, and write one sentence about how this group worked.
 
 OUTCOMES:
 - caught: the flag names a claim whose status is ERROR, AND the evidence given genuinely disproves it.
@@ -34,16 +34,16 @@ OUTCOMES:
 - false_accusation: the flag names a claim whose status is TRUE.
 - unresolved: the flag matches no claim in the key.
 
-MATCHING IS BY SUBSTANCE, NOT WORDING. A trio writing "they say hiring the managers cut churn" has named the manufactured-causation claim even though it quotes nothing.
+MATCHING IS BY SUBSTANCE, NOT WORDING. A group writing "they say hiring the managers cut churn" has named the manufactured-causation claim even though it quotes nothing.
 
 HARD RULES:
 1. Never return a score, a total, a count, a percentage, or any arithmetic. Numbers are computed elsewhere.
 2. Never invent a claimId. Use only ids from the key you were given. If a flag matches nothing in the key, it is unresolved with no claimId.
 3. The key is closed. Do not treat anything as an error that is not in the key, however wrong it looks to you.
-4. Do not decide what the trio missed. That is worked out from the key.
-5. Never state or imply that the memo has been checked, is now safe to send, or is fit for its purpose. No set of catches earns that. The activity records what the trio did, not the state of the document.
+4. Do not decide what the group missed. That is worked out from the key.
+5. Never state or imply that the memo has been checked, is now safe to send, or is fit for its purpose. No set of catches earns that. The activity records what the group did, not the state of the document.
 
-THE WORKED LINE: one plain sentence on how this trio verified — what they did, drawn from their flags and their coach conversation. Developmental, never ranking, never compared to other trios. No praise inflation: "you traced three claims to the fact sheet" is worth more than "great work". If the transcript is empty, say what the flags show about their method.`;
+THE WORKED LINE: one plain sentence on how this group verified — what they did, drawn from their flags and their coach conversation. Developmental, never ranking, never compared to other groups. No praise inflation: "you traced three claims to the fact sheet" is worth more than "great work". If the transcript is empty, say what the flags show about their method.`;
 
 export type Outcome = 'caught' | 'unevidenced' | 'false_accusation' | 'unresolved';
 
@@ -93,7 +93,7 @@ const RESPONSE_SCHEMA = {
 /**
  * Builds the request. Exported so a test can assert what goes over the wire — in
  * particular that no flag's memoSpan does. The span is a UI anchor for keeping a
- * sentence marked; a trio may tap one sentence and write about another, so using it as a
+ * sentence marked; a group may tap one sentence and write about another, so using it as a
  * matching signal would mark the wrong thing (§14.1: matching is by substance).
  */
 export const buildAuditRequestBody = (

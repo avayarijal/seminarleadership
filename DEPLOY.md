@@ -22,7 +22,7 @@ Worker with no client bundles: the API works, and **every client route answers 5
 **2. Assuming the Gemini key came along.** It does not. `.dev.vars` is for local development
 and is never uploaded. A Worker without the secret **serves the whole drill perfectly and
 answers 503 to every coach message** — which is a graceful, designed failure (§13.4: the
-budget is untouched and the trio is told it cost nothing), so it does not look broken. It
+budget is untouched and the group is told it cost nothing), so it does not look broken. It
 looks like a coach nobody is using. Set the secret with `wrangler secret put`.
 
 **3. Replaying migration `v1`.** The `v1` tag creates `SessionObject` as a **new SQLite
@@ -115,8 +115,8 @@ of funding without anything here changing.
    front of the room.
 
    A console with no session in its URL shows the setup screen: four fields — the two round lengths and the two coach budgets — with a Rehearsal and a
-   Seminar preset to fill them. There is nothing to choose about the memos; they are dealt
-   to trios at the start of each round.
+   Seminar preset to fill them. There is nothing to choose about the memos here; each
+   group picks its own round-1 memo when it joins (§11), and round 2 is Rimu for everyone.
 
    The screen after it shows the console URL, `/console?s=<sessionId>&k=<presenterKey>`,
    with a copy button. **Copy it before pressing past that screen.** The presenter key is
@@ -161,26 +161,52 @@ of funding without anything here changing.
    most likely to reach the room. It is also the cheapest check on this page — one glance,
    before anything is shared.
 
-5. **Join as a trio, work the drill screen, and send one coach message.** Start the round
-   from the console so there is something to look at, then:
+5. **Join as a group, work the drill screen, and send one coach message.** On the join
+   screen, before you start the round from the console:
+
+   - **Pick a memo.** Three cards, one per industry, each saying how many groups have
+     taken it. Confirm the Join button stays disabled until one is picked.
+   - **Open a second device and pick a different one.** Within about five seconds the
+     first device's counts should move without being touched — that is the only live
+     element on the join screen and the only part of the picker that can fail silently.
+   - After starting the round, confirm each device is holding the memo it picked.
+
+   Then, with the round running:
 
    - **On the laptop**, confirm the fact sheet and the memo are side by side, each
      scrolling on its own, with the catch list under the memo and the coach in its own
      column. Tap a sentence and confirm it stays marked.
    - **On the phone**, confirm the A/B tabs, the single column and the fixed submit bar at
-     the foot of the screen. This is the layout a trio lands on when a laptop dies
+     the foot of the screen. This is the layout a group lands on when a laptop dies
      mid-round (D6), so it is not a fallback anyone can afford to leave unchecked.
    - **Send one coach message.** This is the check that matters. The coach is the only part
      of the system that can fail *quietly*: everything else either works or visibly does
      not. A coach that answers is a Gemini key that is valid, funded, and reachable from
      Cloudflare's network this morning.
 
-6. **Throw that session away.** Create the real one live, in front of the room. Nothing is
+6. **Submit, release, and look at the board — on the projector, not the laptop.** Submit
+   from every device, press Release on the console, then open "What the room caught".
+   Below the bars is the board: one row per group, its score, and what it caught.
+
+   Two things to check with your own eyes, because this is the only screen in the system
+   that names a group and puts a number beside it:
+
+   - **Nothing on it names a claim, quotes a flag, or gives a ground truth.** A test
+     enforces this on the payload, but the whole point of the rule is that the room is
+     looking at this screen, so look at it the way the room will.
+   - **Totals and a winner appear only after round 2 is released.** After round 1 there
+     should be one score column, no total, and no winner.
+
+   Then start round 2, submit, release again, and confirm the total column and the winner
+   line appear. If the board says it could not be loaded, the bars above it are still the
+   debrief and the scores are in the reports — carry on.
+
+7. **Throw that session away.** Create the real one live, in front of the room. Nothing is
    hardcoded to a date, and a session left running overnight is a session with a stale
    clock.
 
 If the coach 503s: check `npx wrangler secret list`, then check the key itself against the
-Gemini API. The drill still runs without a coach — trios lose the method help, not the
+Gemini API. The drill still runs without a coach — groups lose the method help, not the
 exercise — so this is not a reason to cancel, but it is a reason to say so in the room.
 
 **If something fails and the screen does not say why:**

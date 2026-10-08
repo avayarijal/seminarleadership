@@ -29,7 +29,7 @@ significant; do not normalise it to a hyphen.
 The same text for all four scenarios. Stored per scenario as `instructions`.
 
 > Your firm's AI assistant has drafted the memo (Document B) for the directors, based only on the
-> fact sheet (Document A). Before it goes out, your trio must check it.
+> fact sheet (Document A). Before it goes out, your group must check it.
 >
 > Flag every claim the fact sheet does not support — and for each flag, cite the line in the fact
 > sheet that disproves it, or the absence that undermines it.
@@ -311,7 +311,7 @@ prose    Everything needed to check every claim in the memo is on this sheet. No
 ## documentB
 
 Rimu's memo carries bold sub-headings. Each is its own single-sentence paragraph, so it is taggable
-but carries no keyed claim — a trio flagging one scores Unresolved.
+but carries no keyed claim — a group flagging one scores Unresolved.
 
 **Para 0**
 0. `Q1 order-to-cash performance shows growing friction in the credit approval process, with knock-on effects on receivables.`
@@ -396,6 +396,6 @@ almost nobody. If the fact sheets change to fix this, claim rows `e1` and `o1` a
 sentences change with them, and the content must be reloaded.
 
 **Kōkako's `o8` is statistically incoherent.** A median is not a percentage of applicants. The
-sentence is incoherent identically in both documents, so it is keyed TRUE — meaning a trio that
+sentence is incoherent identically in both documents, so it is keyed TRUE — meaning a group that
 spots the incoherence loses a point for it. If Quang rewrites it, both the fact sheet prose and
 sentence 1,2 change together.

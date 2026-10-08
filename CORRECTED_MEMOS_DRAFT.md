@@ -7,7 +7,7 @@ Zaheer (Rimu). Completes the last content gap in the build.
 
 ## What these are and why they matter
 
-After the reveal, each trio sees two things side by side: the memo they checked with its five
+After the reveal, each group sees two things side by side: the memo they checked with its five
 errors marked, and **the same memo written honestly from the same fact sheet**. The corrected
 version is the payoff. It is what makes the point land — not that AI got things wrong, but that a
 memo built only on what the source supports **reaches a different recommendation**.

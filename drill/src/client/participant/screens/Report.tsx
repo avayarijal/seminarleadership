@@ -3,11 +3,11 @@ import { ApiError, type Api, type AuditReport, type Flag, type TrioState } from 
 import { Column, ErrorNote } from './Chrome';
 
 /**
- * /report — this trio's own report for the round just finished (§14.1).
+ * /report — this group's own report for the round just finished (§14.1).
  *
  * Order follows §14.1: the worked line, then Caught, Missed, False accusations,
  * Unevidenced, Unresolved, then the score. Developmental, never ranking — nothing here
- * compares one trio to another, and nothing says the memo has been checked or is safe to
+ * compares one group to another, and nothing says the memo has been checked or is safe to
  * send. No arrangement of catches earns that, and the screen must not imply it.
  */
 const SECTION: React.CSSProperties = {
@@ -40,8 +40,8 @@ export const Report = ({
   onOpenReveal: () => void;
 }) => {
   const [report, setReport] = useState<AuditReport | null>(null);
-  // §8's caught entries carry a flagId, not the trio's words. Joining against its own
-  // catch list is what lets the report show a trio what it actually wrote (§8.4 allows
+  // §8's caught entries carry a flagId, not the group's words. Joining against its own
+  // catch list is what lets the report show a group what it actually wrote (§8.4 allows
   // reading after submit).
   const [claimByFlagId, setClaimByFlagId] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +86,7 @@ export const Report = ({
     // stops the moment it arrives.
     //
     // The stop is not a tidy-up. A report is read during the debrief, so the screen
-    // stays mounted for minutes after the 200: polling on meant every trio re-requesting
+    // stays mounted for minutes after the 200: polling on meant every group re-requesting
     // its finished report every two seconds, nine devices at once, on a venue's wifi,
     // while the presenter is talking over it.
     handle = setInterval(() => {
@@ -136,8 +136,8 @@ export const Report = ({
     <Column>
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
         <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '28px', margin: 0 }}>Audit report</h2>
-        <span className="tag tag-accent">Trio {state.name}</span>
-        <span className="tag tag-neutral">Private to your trio</span>
+        <span className="tag tag-accent">Group {state.name}</span>
+        <span className="tag tag-neutral">Private to your group</span>
       </div>
 
       <p style={{ margin: 0, fontSize: '14.5px', lineHeight: 1.55 }}>{report.workedLine}</p>
@@ -149,7 +149,7 @@ export const Report = ({
         >
           <div style={{ fontWeight: 600, fontSize: '14px' }}>This report was not marked</div>
           <p style={{ margin: 0, fontSize: '13.5px' }}>
-            The marking couldn't be completed for your trio, so what follows lists what the memo actually
+            The marking couldn't be completed for your group, so what follows lists what the memo actually
             got wrong rather than how your flags scored. Your flags are below, unmarked. Nothing here
             counts against you.
           </p>

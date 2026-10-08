@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import type { SessionObject } from '../src/session-object';
+import { allScenarios } from '../src/content';
 
 const BASE = 'https://drill.test';
 
@@ -38,8 +39,12 @@ const createSession = async (over: Partial<typeof CREATE_BODY> = {}): Promise<Cr
   return response.json<Created>();
 };
 
-const enrol = async (sessionId: string, name: string): Promise<{ trioId: string; trioToken: string; resumeCode: string }> => {
-  const response = await api(`/sessions/${sessionId}/trios`, { method: 'POST', ...jsonBody({ name }) });
+const enrol = async (
+  sessionId: string,
+  name: string,
+  scenarioId: string | null = 'korimako',
+): Promise<{ trioId: string; trioToken: string; resumeCode: string }> => {
+  const response = await api(`/sessions/${sessionId}/trios`, { method: 'POST', ...jsonBody({ name, scenarioId }) });
   expect(response.status).toBe(201);
   return response.json();
 };
@@ -83,13 +88,13 @@ describe('POST /sessions', () => {
 });
 
 describe('GET /sessions/by-code/:joinCode', () => {
-  it('returns four fields and nothing else, case-insensitively', async () => {
+  it('returns five fields and nothing else, case-insensitively', async () => {
     const created = await createSession();
     const response = await api(`/sessions/by-code/${created.joinCode.toLowerCase()}`);
     const body = await response.json<Record<string, unknown>>();
 
     expect(response.status).toBe(200);
-    expect(Object.keys(body).sort()).toEqual(['phase', 'round', 'round1Seconds', 'sessionId']);
+    expect(Object.keys(body).sort()).toEqual(['phase', 'round', 'round1Seconds', 'scenarios', 'sessionId']);
     expect(body['sessionId']).toBe(created.sessionId);
   });
 
@@ -98,13 +103,57 @@ describe('GET /sessions/by-code/:joinCode', () => {
    * so it has to come from here. It is the session's own value, not a constant: a
    * rehearsal created at 90 seconds must say 90.
    */
-  it('carries round1Seconds as created, and still names no scenario', async () => {
+  it('carries round1Seconds as created', async () => {
     const created = await createSession({ round1Seconds: 90 });
     const body = await (await api(`/sessions/by-code/${created.joinCode}`)).json<Record<string, unknown>>();
 
     expect(body['round1Seconds']).toBe(90);
-    expect(JSON.stringify(body)).not.toMatch(/scenario/i);
-    expect(JSON.stringify(body)).not.toMatch(/korimako|kereru|kokako|rimu/i);
+  });
+
+  /**
+   * §11. This endpoint used to assert it named no scenario at all, because scenarios were
+   * dealt and nobody chose. Groups now pick their own memo, so the names are here on
+   * purpose — and the guarantee that replaces the old one is narrower and has to be
+   * tested rather than dropped: the payload may describe a memo's SUBJECT and may not
+   * touch its CONTENTS.
+   */
+  it('offers the session pool, in its own order, with a pick count on each', async () => {
+    const created = await createSession({ round1ScenarioIds: ['kokako', 'korimako'] });
+    const body = await (await api(`/sessions/by-code/${created.joinCode}`)).json<{
+      scenarios: Array<Record<string, unknown>>;
+    }>();
+
+    // The session's pool, not the content registry's four, and in the pool's order.
+    expect(body.scenarios.map((each) => each['id'])).toEqual(['kokako', 'korimako']);
+    for (const scenario of body.scenarios) {
+      expect(Object.keys(scenario).sort()).toEqual(['blurb', 'chosenCount', 'id', 'industry', 'name']);
+      expect(scenario['chosenCount']).toBe(0);
+    }
+
+    await enrol(created.sessionId, 'Table 4', 'kokako');
+    const after = await (await api(`/sessions/by-code/${created.joinCode}`)).json<{
+      scenarios: Array<Record<string, unknown>>;
+    }>();
+    expect(after.scenarios.find((each) => each['id'] === 'kokako')?.['chosenCount']).toBe(1);
+    expect(after.scenarios.find((each) => each['id'] === 'korimako')?.['chosenCount']).toBe(0);
+  });
+
+  it('carries no claim, ground truth or error type with those names (G1)', async () => {
+    const created = await createSession();
+    const serialised = JSON.stringify(
+      await (await api(`/sessions/by-code/${created.joinCode}`)).json<unknown>(),
+    );
+
+    for (const key of ['claims', 'claimId', 'groundTruth', 'errorType', 'correctedMemo', 'quotedText', 'documentA', 'documentB']) {
+      expect(serialised).not.toContain(key);
+    }
+    // And no actual answer text, checked against the real content rather than a guess.
+    for (const scenario of allScenarios()) {
+      for (const claim of scenario.claims) {
+        expect(serialised).not.toContain(claim.groundTruth);
+        expect(serialised).not.toContain(claim.quotedText);
+      }
+    }
   });
 
   it('404s an unknown join code', async () => {

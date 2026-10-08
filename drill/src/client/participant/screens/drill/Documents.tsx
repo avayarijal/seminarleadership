@@ -84,7 +84,7 @@ const FlagGlyph = () => (
  *
  * Departure from the prototype, which tinted on hover and left nothing behind: three
  * people share one phone for eight minutes, and without a persistent mark they re-flag
- * the same sentence without knowing. The mark is terracotta — the trio's own stake in
+ * the same sentence without knowing. The mark is terracotta — the group's own stake in
  * the round (TOKENS.md) — a tinted ground, a solid underline and a flag glyph, so it
  * reads as something they did rather than something the system is telling them.
  *
@@ -148,7 +148,7 @@ export const DocumentB = ({
               tabIndex={disabled ? undefined : 0}
               data-flagged={flagged ? 'true' : 'false'}
               aria-pressed={disabled ? undefined : flagged}
-              title={flagged ? 'Flagged by your trio. Tap to edit.' : undefined}
+              title={flagged ? 'Flagged by your group. Tap to edit.' : undefined}
               onClick={disabled ? undefined : () => onTapSentence(sentence, span, existing)}
               onKeyDown={
                 disabled

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatRemaining, isUrgent } from '../../lib/drill';
 
 /**
- * The countdown and the coach budget, in the sticky header beneath the trio's name.
+ * The countdown and the coach budget, in the sticky header beneath the group's name.
  *
  * Neither number is the device's to invent. The clock is a view of the server's end time
  * recomputed every tick (G5, D11), so a sleeping phone wakes correct; the budget is

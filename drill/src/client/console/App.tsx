@@ -17,7 +17,7 @@ import { AUTH, CHART } from './copy';
  * view. The console holds exactly four authoritative actions (§9) — start round 1,
  * release, start round 2, release — and each appears only in the phase that allows it.
  *
- * It never calls a trio endpoint. G7 would refuse a presenter token on one anyway; the
+ * It never calls a group endpoint. G7 would refuse a presenter token on one anyway; the
  * point of not writing the call is that a projected bundle should not contain the code
  * that asks.
  *

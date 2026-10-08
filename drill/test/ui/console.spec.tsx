@@ -119,14 +119,14 @@ describe('/console/lobby', () => {
     expect(container).toBeTruthy();
   });
 
-  it('disables Start with zero trios and enables it with one', async () => {
+  it('disables Start with zero groups and enables it with one', async () => {
     mounted(presenter({ expectedTrioCount: 0 }));
     await screen.findByText('Lobby');
     expect(screen.getByRole('button', { name: 'Start round' })).toHaveProperty('disabled', true);
-    expect(screen.getByText('Waiting for the first trio to join.')).toBeTruthy();
+    expect(screen.getByText('Waiting for the first group to join.')).toBeTruthy();
   });
 
-  it('enables Start once a trio is enrolled', async () => {
+  it('enables Start once a group is enrolled', async () => {
     mounted(presenter({ expectedTrioCount: 1, trioNames: ['Table 4'] }));
     await screen.findByText('Lobby');
 
@@ -265,14 +265,14 @@ describe('/console/live', () => {
 
     await screen.findByText(/of 3 submitted/);
     expect(screen.queryByRole('button', { name: 'Release reports' })).toBeNull();
-    expect(screen.getByText(/Reports are held until every trio is in/)).toBeTruthy();
+    expect(screen.getByText(/Reports are held until every group is in/)).toBeTruthy();
   });
 
   it('offers Release once submitted equals expected', async () => {
     mounted(presenter({ phase: 'auditing', submittedCount: 3, expectedTrioCount: 3 }));
 
     expect(await screen.findByRole('button', { name: 'Release reports' })).toBeTruthy();
-    expect(screen.getByText('All 3 trios are in.')).toBeTruthy();
+    expect(screen.getByText('All 3 groups are in.')).toBeTruthy();
   });
 
   it('offers Start round 2 after release in round 1', async () => {
@@ -310,7 +310,7 @@ describe('/console/chart', () => {
         { errorType: 'arithmetic_error', caughtCount: 3, outOf: 3 },
         { errorType: 'unsourced_claim', caughtCount: 1, outOf: 3 },
       ],
-      trueClaimFlags: [],
+      trueClaimFlagCount: 0,
     });
 
     fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
@@ -330,7 +330,7 @@ describe('/console/chart', () => {
       trioCount: 3,
       reportsCounted: 2,
       bars: [{ errorType: 'arithmetic_error', caughtCount: 1, outOf: 2 }],
-      trueClaimFlags: [],
+      trueClaimFlagCount: 0,
     });
 
     fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
@@ -351,7 +351,7 @@ describe('/console/chart', () => {
               trioCount: 3,
               reportsCounted: counted,
               bars: [{ errorType: 'arithmetic_error', caughtCount: counted, outOf: counted }],
-              trueClaimFlags: [],
+              trueClaimFlagCount: 0,
             }),
             { status: 200 },
           );
@@ -395,7 +395,7 @@ describe('/console/chart', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
     expect(await screen.findByText('Round 1 against round 2')).toBeTruthy();
-    expect(screen.getByText(/total scores across the two rounds are not comparable/)).toBeTruthy();
+    expect(screen.getByText(/the two rounds do not measure improvement against each other/)).toBeTruthy();
     expect(screen.getAllByText('manufactured causation').length).toBeGreaterThan(0);
     // §14.3: no "3.1 of 5 versus 1.8 of 5" anywhere.
     expect(document.body.textContent).not.toMatch(/\d\.\d of \d/);
@@ -569,8 +569,8 @@ describe('/console setup (§10.1)', () => {
 
     fireEvent.change(screen.getByLabelText('Round 1 (seconds)'), { target: { value: '300' } });
     fireEvent.change(screen.getByLabelText('Round 2 (seconds)'), { target: { value: '240' } });
-    fireEvent.change(screen.getByLabelText('Round 1 coach messages per trio'), { target: { value: '5' } });
-    fireEvent.change(screen.getByLabelText('Round 2 coach messages per trio'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Round 1 coach messages per group'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Round 2 coach messages per group'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create session' }));
 
     await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
@@ -595,7 +595,7 @@ describe('/console setup (§10.1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rehearsal — 90s and 60s' }));
     expect((screen.getByLabelText('Round 1 (seconds)') as HTMLInputElement).value).toBe('90');
     expect((screen.getByLabelText('Round 2 (seconds)') as HTMLInputElement).value).toBe('60');
-    expect((screen.getByLabelText('Round 1 coach messages per trio') as HTMLInputElement).value).toBe('4');
+    expect((screen.getByLabelText('Round 1 coach messages per group') as HTMLInputElement).value).toBe('4');
 
     fireEvent.click(screen.getByRole('button', { name: 'Create session' }));
     await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));

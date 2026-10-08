@@ -32,7 +32,7 @@ export const Coach = ({
   const [busy, setBusy] = useState(false);
 
   // The transcript belongs to the round, not the page: a reload or a resume on another
-  // device must show the conversation the trio has already had.
+  // device must show the conversation the group has already had.
   useEffect(() => {
     let cancelled = false;
     api

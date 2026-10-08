@@ -15,7 +15,7 @@ export const newId = (): string => crypto.randomUUID();
 /** 5 characters, read aloud and typed on a phone (§8). */
 export const newJoinCode = (): string => randomFrom(HUMAN_ALPHABET, 5);
 
-/** 4 characters, typed to recover a trio after a device dies (§8). */
+/** 4 characters, typed to recover a group after a device dies (§8). */
 export const newResumeCode = (): string => randomFrom(HUMAN_ALPHABET, 4);
 
 /** 32 characters. Returned once, never retrievable (§10.1). */

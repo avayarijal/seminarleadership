@@ -2,7 +2,7 @@
  * Bearer tokens (§10, G7).
  *
  * Tokens are HMAC-SHA256 signed, not stored: there is no tokens table and nothing to
- * leak from storage. The signature covers the whole claim set, so a trio token cannot
+ * leak from storage. The signature covers the whole claim set, so a group token cannot
  * be edited into a presenter token without the session's signingSecret.
  *
  * Format: base64url(claimsJSON) '.' base64url(signature)
@@ -50,7 +50,7 @@ const canonicalise = (claims: TokenClaims): string =>
 /**
  * Reads the sessionId out of a token WITHOUT verifying its signature.
  *
- * Trio routes carry no session in the URL, so the Worker has to pick a Durable Object
+ * Group routes carry no session in the URL, so the Worker has to pick a Durable Object
  * before anyone has checked the signature — and the Worker cannot check it, because the
  * signing secret never leaves the object (§8.5). This is a routing hint and nothing
  * more: it decides which object gets to reject the token. The object's verifyTrio is

@@ -24,9 +24,9 @@ type Stub = DurableObjectStub<SessionObject>;
 
 /**
  * The two route contexts. A presenter context has no trioId and no way to obtain one;
- * a trio context can only be constructed from claims that came back from verifyTrio.
+ * a group context can only be constructed from claims that came back from verifyTrio.
  * That is how G7 is enforced here — not by reading a role string and branching, but by
- * the handler for a trio route requiring a value that a presenter token cannot produce.
+ * the handler for a group route requiring a value that a presenter token cannot produce.
  */
 interface PresenterContext {
   readonly stub: Stub;
@@ -83,10 +83,10 @@ const withPresenter = async (
 };
 
 /**
- * Trio routes carry no session in the URL. The sessionId is read from the token
+ * Group routes carry no session in the URL. The sessionId is read from the token
  * unverified, purely to choose which object gets to check the signature; the object's
  * verifyTrio is the only authority. A token whose trioId is not the :id in the path is
- * a 403 — the token is real, it is simply not this trio's.
+ * a 403 — the token is real, it is simply not this group's.
  */
 const withTrio = async (
   request: Request,
@@ -107,7 +107,7 @@ const withTrio = async (
   if (!verified.ok) return fromError(verified.error);
 
   if (verified.value.trioId !== pathTrioId) {
-    return errorResponse('forbidden', 'That token belongs to a different trio.', 403);
+    return errorResponse('forbidden', 'That token belongs to a different group.', 403);
   }
 
   return handler({ stub, sessionId: verified.value.sessionId, trioId: verified.value.trioId });
@@ -132,7 +132,7 @@ const MAX_FIELD_LENGTH = 2000;
 const malformed = (message: string): Response => errorResponse('malformed_body', message, 422);
 
 /**
- * A claim names what the trio is challenging, so it must say something. Stored exactly
+ * A claim names what the group is challenging, so it must say something. Stored exactly
  * as sent — the trim is only for the emptiness test, because a flag being autosaved
  * mid-keystroke must round-trip unchanged.
  */
@@ -146,7 +146,7 @@ const readClaim = (body: JsonBody, required: boolean): Response | string | undef
 };
 
 /**
- * Evidence MAY be empty. §8.4: flags autosave as a trio types and the timer submits
+ * Evidence MAY be empty. §8.4: flags autosave as a group types and the timer submits
  * whatever exists, so a flag whose evidence is still being written must store. The
  * empty-evidence 422 in §10.3 belongs to the submit path and the participant form, not
  * to autosave. A missing key on create is still a 422 — that is a malformed request,
@@ -231,14 +231,23 @@ const sessionRoutes = async (
   const method = request.method;
   const path = rest.join('/');
 
-  // Participant enrolment carries no token: a trio has none until it enrols.
+  // Participant enrolment carries no token: a group has none until it enrols.
   if (path === 'trios' && method === 'POST') {
     const body = await readJsonBody(request);
     if (!body.ok) return fromError(body.error);
     const name = requiredString(body.value, 'name');
     if (!name.ok) return fromError(name.error);
 
-    const enrolled = await stub.enrolTrio({ name: name.value });
+    // The group's memo pick (§11). Optional at this boundary on purpose: a device whose
+    // lookup never arrived has no choices to show and must still be able to join, and
+    // the object deals it the thinnest scenario instead. Membership of the session's
+    // pool is checked there, where the pool is.
+    const picked = body.value['scenarioId'];
+    if (picked !== undefined && picked !== null && typeof picked !== 'string') {
+      return errorResponse('malformed_body', "'scenarioId' must be a string.", 422);
+    }
+
+    const enrolled = await stub.enrolTrio({ name: name.value, scenarioId: picked ?? null });
     if (!enrolled.ok) return fromError(enrolled.error);
     return json(
       { trioId: enrolled.value.trioId, trioToken: enrolled.value.trioToken, resumeCode: enrolled.value.resumeCode },
@@ -336,6 +345,10 @@ const sessionRoutes = async (
   }
   if (path === 'comparison' && method === 'GET') {
     return withPresenter(request, stub, async ({ stub: session }) => fromResult(await session.getComparison()));
+  }
+  // §14.4. Presenter-only and release-gated, like the two charts above it.
+  if (path === 'leaderboard' && method === 'GET') {
+    return withPresenter(request, stub, async ({ stub: session }) => fromResult(await session.getLeaderboard()));
   }
 
   return notFoundResponse();
@@ -546,7 +559,7 @@ const route = async (request: Request, env: Env): Promise<Response> => {
    *
    * A browser cannot set headers on a WebSocket, so the token travels as a query
    * parameter. The Worker reads the sessionId out of it unverified, exactly as it does
-   * for trio routes, purely to choose which object gets to verify the signature; the
+   * for group routes, purely to choose which object gets to verify the signature; the
    * object is the only authority on whether the token is real.
    */
   if (segments[0] === 'socket') {
@@ -570,16 +583,23 @@ const route = async (request: Request, env: Env): Promise<Response> => {
     if (segments[1] === 'by-code' && segments.length === 3 && request.method === 'GET') {
       const state = await stubFromJoinCode(env, segments[2] as string).getPublicState();
       if (!state.ok) return fromError(state.error);
-      // §10.2 returns four fields to an unauthenticated caller. Nothing more — and in
-      // particular no scenario name, because the scenario is dealt at start, not chosen.
+      // §10.2 returns five fields to an unauthenticated caller, and nothing more.
+      //
       // round1Seconds is here so the welcome brief on /join can state the round length
       // honestly rather than hardcoding 480 in a system that keeps lengths as session
       // data; it describes the clock, not the documents.
+      //
+      // `scenarios` is here because groups now pick their own round-1 memo (§11) and the
+      // picker has to be able to name the choices. Each entry carries the company, the
+      // industry, the blurb and how many groups have picked it — the subject of a memo,
+      // never its contents. No claim, error type, ground truth or count of planted
+      // errors is reachable from it, so G1 holds.
       return json({
         sessionId: state.value.sessionId,
         phase: state.value.phase,
         round: state.value.round,
         round1Seconds: state.value.round1Seconds,
+        scenarios: state.value.scenarios,
       });
     }
 

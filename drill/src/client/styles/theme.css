@@ -114,7 +114,7 @@
 }
 
 /* ── /drill: one page, two layouts (D28, §2.4) ─────────────────────────────
-   Trios are on laptops, with phones as a real fallback when a laptop fails, so
+   Groups are on laptops, with phones as a real fallback when a laptop fails, so
    both layouts are first-class. The width decides the arrangement and nothing
    else does: there is no device check, no user-agent string and no second
    build anywhere in the participant bundle. Every element below is in the DOM
@@ -193,7 +193,7 @@
 /* ── The flag sheet ────────────────────────────────────────────────────────
    The form is pinned rather than inline, and it closes on save or cancel and
    on nothing else. No backdrop and no dismiss-on-outside: the sequence it is
-   built for is a trio opening it from the memo, switching to the Document A
+   built for is a group opening it from the memo, switching to the Document A
    tab to find its evidence, typing that in and saving — so every gesture that
    would normally close a sheet is a gesture this one has to survive.
 
@@ -302,7 +302,7 @@
 
   /* Submit stays with the catch list it submits, and stays on screen: sticky to
      the foot of the memo column's own scrollport rather than a bar stretched
-     across a 1400px laptop. In the last thirty seconds of a round a trio must
+     across a 1400px laptop. In the last thirty seconds of a round a group must
      be able to hand in without hunting for the button. */
   .app-shell-drill .drill-submit {
     position: sticky;

@@ -10,12 +10,28 @@ export { ApiError, NetworkError, type ApiErrorBody, type HttpOptions as ApiOptio
 
 /* -- response shapes (§10.2, §10.3) --------------------------------------- */
 
+/**
+ * One round-1 memo a group may pick (§11).
+ *
+ * The subject of a memo, never its contents: no claim, no error type, no ground truth,
+ * and nothing that says how many planted errors it holds.
+ */
+export interface ScenarioChoice {
+  id: string;
+  name: string;
+  industry: string;
+  blurb: string;
+  chosenCount: number;
+}
+
 export interface SessionByCode {
   sessionId: string;
   phase: string;
   round: number;
-  /** §10.2 — session data, for the welcome brief's clock. No scenario is named here. */
+  /** §10.2 — session data, for the welcome brief's clock. */
   round1Seconds: number;
+  /** The round-1 choices, in the session's own pool order. */
+  scenarios: ScenarioChoice[];
 }
 
 export interface EnrolledTrio {
@@ -91,7 +107,7 @@ export interface Flag {
   source: FlagSource;
   /**
    * Set at creation, never changed by an edit. It is what keeps a sentence marked
-   * after a trio rewords its claim — a client convenience, not marking data.
+   * after a group rewords its claim — a client convenience, not marking data.
    */
   memoSpan: MemoSpan | null;
   createdAt: number;
@@ -132,7 +148,7 @@ export interface FalseAccusationEntry {
 export interface UnevidencedEntry {
   flagId: string;
   claim: string;
-  /** "Right target, wrong reasoning." Present only when the trio wrote evidence. */
+  /** "Right target, wrong reasoning." Present only when the group wrote evidence. */
   note?: string;
 }
 
@@ -188,9 +204,15 @@ export class Api extends HttpClient {
     return this.request('GET', `/sessions/by-code/${encodeURIComponent(joinCode)}`, undefined, false);
   }
 
-  /** §10.2 — no token; a trio has none until it enrols. */
-  enrol(sessionId: string, name: string): Promise<EnrolledTrio> {
-    return this.request('POST', `/sessions/${sessionId}/trios`, { name }, false);
+  /**
+   * §10.2 — no token; a group has none until it enrols.
+   *
+   * `scenarioId` is the memo the group picked. Null when the lookup never arrived and
+   * there were no choices to show: the server deals one instead, so a device with a bad
+   * connection still joins.
+   */
+  enrol(sessionId: string, name: string, scenarioId: string | null): Promise<EnrolledTrio> {
+    return this.request('POST', `/sessions/${sessionId}/trios`, { name, scenarioId }, false);
   }
 
   /** §10.2 — no token; the resume code IS the credential (D6). */
@@ -213,7 +235,7 @@ export class Api extends HttpClient {
   }
 
   /**
-   * §10.4 / D10: evidence may be empty. A trio marks a suspicious sentence first and
+   * §10.4 / D10: evidence may be empty. A group marks a suspicious sentence first and
    * justifies it against the fact sheet afterwards, which is how an eight-minute round
    * is actually worked.
    */

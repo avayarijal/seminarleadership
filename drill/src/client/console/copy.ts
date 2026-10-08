@@ -34,11 +34,11 @@ export const AUTH = {
 export const SETUP = {
   heading: 'New session',
   subheading:
-    'Set the two round lengths and the two coach budgets, then create the session. The memos are dealt to trios at the start of each round — there is nothing to choose here.',
+    'Set the two round lengths and the two coach budgets, then create the session. Each group picks its own round-1 memo when it joins — there is nothing to choose here.',
   round1Label: 'Round 1 (seconds)',
   round2Label: 'Round 2 (seconds)',
-  round1CoachLabel: 'Round 1 coach messages per trio',
-  round2CoachLabel: 'Round 2 coach messages per trio',
+  round1CoachLabel: 'Round 1 coach messages per group',
+  round2CoachLabel: 'Round 2 coach messages per group',
   presetsLabel: 'Presets',
   rehearsalPreset: 'Rehearsal — 90s and 60s',
   seminarPreset: 'Seminar — 8:00 and 6:00',
@@ -80,7 +80,7 @@ export const HANDOVER = {
 
 export const LOBBY = {
   heading: 'Lobby',
-  subheading: 'Trios join from their own device. Start when the room is in.',
+  subheading: 'Groups join from their own device. Start when the room is in.',
   joinCodeLabel: 'Join code',
   joinCodeHelp: 'Scan the QR code, or type this on the join screen.',
   qrAlt: 'QR code to join this session',
@@ -94,7 +94,7 @@ export const LOBBY = {
   // this screen would otherwise look wrong.
   localOriginWarning:
     'This console is running on this machine, so the link and the QR code both point at this machine. Nobody else can open them. Close this session, open the console at the deployed address, and create the session there before sharing anything.',
-  triosIn: 'trios in',
+  triosIn: 'groups in',
   roundLengthHeading: 'Round length',
   round1Label: 'Round 1 (seconds)',
   round2Label: 'Round 2 (seconds)',
@@ -103,7 +103,7 @@ export const LOBBY = {
   rehearsalPreset: 'Rehearsal — 90s and 60s',
   seminarPreset: 'Seminar — 8:00 and 6:00',
   start: 'Start round',
-  waitingForFirstTrio: 'Waiting for the first trio to join.',
+  waitingForFirstTrio: 'Waiting for the first group to join.',
 } as const;
 
 export const LIVE = {
@@ -113,20 +113,20 @@ export const LIVE = {
   // risk nobody had raised.
   round: (round: number): string => `Round ${round}`,
   submittedOf: (expected: number): string => `of ${expected} submitted`,
-  reportsHeld: 'Reports are held until every trio is in, then released from this console.',
+  reportsHeld: 'Reports are held until every group is in, then released from this console.',
   allIn: (expected: number): string =>
-    `All ${expected} ${expected === 1 ? 'trio is' : 'trios are'} in.`,
-  reportsReady: 'Audit reports are ready and held. Release them to every trio at once.',
+    `All ${expected} ${expected === 1 ? 'group is' : 'groups are'} in.`,
+  reportsReady: 'Audit reports are ready and held. Release them to every group at once.',
   release: 'Release reports',
 
   /* -- after release. No prototype reference for any of the three below. -- */
   released: (round: number): string => `Round ${round} reports released.`,
-  betweenRounds: 'Every trio is reading its own report. Start round 2 when the debrief is done.',
+  betweenRounds: 'Every group is reading its own report. Start round 2 when the debrief is done.',
   startRound2: 'Start round 2',
   // The last thing projected. It hands the moment to the presenter rather than announcing
   // a completion — and a grander line would sit badly in a seminar arguing against
   // confident-sounding conclusions.
-  sessionOver: 'Both rounds are released. Every trio has its reports — the room is yours.',
+  sessionOver: 'Both rounds are released. Every group has its reports — the room is yours.',
 } as const;
 
 export const CHART = {
@@ -139,14 +139,20 @@ export const CHART = {
   outOf: (caught: number, outOf: number): string => `${caught}/${outOf}`,
   trapHeading: 'Flagged the claim that checks out',
   trapLine: (count: number): string =>
-    count === 1 ? '1 trio flagged a claim that was correct.' : `${count} trios flagged a claim that was correct.`,
-  noTrap: 'No trio flagged a claim that was correct.',
+    count === 1 ? '1 group flagged a claim that was correct.' : `${count} groups flagged a claim that was correct.`,
+  noTrap: 'No group flagged a claim that was correct.',
   comparisonHeading: 'Round 1 against round 2',
-  // §14.3: Rimu is harder and shorter, so absolute scores are not comparable. Only the
-  // error types every memo carries are, and the screen has to say so rather than leave
-  // the room to infer a decline that is not there.
+  // §14.3: Rimu is harder and shorter, so the two rounds' absolute scores do not measure
+  // improvement. Only the error types every memo carries do, and the screen has to say so
+  // rather than leave the room to infer a decline that is not there.
+  //
+  // It used to end 'and are not shown', which the board below now contradicts. The board
+  // sums the rounds to rank groups against each other, which is fair because every group
+  // sat the same round-2 memo; what the sum cannot do is show the room getting better or
+  // worse. Both statements are true and the note has to make the difference legible,
+  // because the two numbers are on the same screen.
   comparisonNote:
-    'Only the three error types present in every memo are compared. Round 2 used a different, harder document — total scores across the two rounds are not comparable, and are not shown.',
+    'Only the three error types present in every memo are compared. Round 2 used a different, harder document, so the two rounds do not measure improvement against each other — the totals on the board rank the groups, they do not show the room getting better or worse.',
   round1: 'Round 1',
   round2: 'Round 2',
   /**
@@ -161,7 +167,42 @@ export const CHART = {
    * view for the same reason: a build phase means nothing to the room.
    */
   unavailable:
-    "The room's results are not available on screen. Run the debrief from the reports each trio is holding.",
+    "The room's results are not available on screen. Run the debrief from the reports each group is holding.",
   open: 'What the room caught',
   back: 'Back to the round',
+} as const;
+
+/**
+ * §14.4, the leaderboard.
+ *
+ * This is the first thing on the console that names a group and puts a number beside it,
+ * which the projection rule had to be narrowed to allow. The copy does the work that
+ * narrowing leaves behind: it says what the number is, says what it is not, and marks the
+ * cases where a score is not a result — a missing report, or an audit that failed.
+ *
+ * Written to be read aloud. The presenter announces a winner off this screen, and a board
+ * that needs explaining is a board that stalls the moment it goes up.
+ */
+export const BOARD = {
+  heading: 'The board',
+  subheading: 'One row per group · +1 caught with evidence, −1 for flagging a claim that was correct',
+  groupColumn: 'Group',
+  totalColumn: 'Total',
+  /** An em dash, not a zero: no report is not the same as nothing caught. */
+  noScore: '—',
+  noScoreNote: 'No report for that round.',
+  degradedNote: 'The marking agent could not be reached for this round — this score is not a result.',
+  caughtLabel: 'Caught',
+  nothingCaught: 'Nothing caught',
+  awaitingRound2: 'Totals appear when round 2 is released.',
+  winner: 'Winner',
+  winnerLine: (name: string): string => `${name} takes it.`,
+  // A draw is announced as a draw. The alternative is a hidden tie-breaker deciding a
+  // prize on a screen that cannot show why, in a seminar about not trusting numbers
+  // whose working you cannot see.
+  tiedLine: (names: string[]): string => `${names.join(' and ')} are tied — presenter's call.`,
+  empty: 'No reports have been released yet.',
+  // The board is the prize, not the debrief. If it cannot load, the bars above it still
+  // carry the teaching and the scores are in the reports every group is holding.
+  unavailable: 'The board could not be loaded. Every group still has its own report.',
 } as const;

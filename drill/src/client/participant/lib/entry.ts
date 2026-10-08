@@ -2,7 +2,7 @@
  * How a device arrives.
  *
  * The QR code shown in class points at the Worker with the join code attached, so the
- * common path is a scan and a trio name. Typing the code is the fallback for a phone
+ * common path is a scan and a group name. Typing the code is the fallback for a phone
  * whose camera will not read the projected screen — which, in a room with a bright
  * projector, is not a rare case.
  */
