@@ -84,6 +84,15 @@ export const resolveReport = (input: {
 
   const decided = new Set<string>();
   const caughtClaims = new Set<string>();
+  /**
+   * Every ERROR claim this group put a flag against, caught or not.
+   *
+   * Missed is derived from this rather than from `caughtClaims` alone. A group that
+   * named a claim and did not evidence it has not missed it — the flag is already in
+   * Unevidenced, and listing the same claim again under Missed told a group that found
+   * three of the five planted errors that it had found none of them.
+   */
+  const addressedClaims = new Set<string>();
 
   for (const verdict of input.verdicts) {
     const flag = flagsById.get(verdict.flagId);
@@ -131,6 +140,7 @@ export const resolveReport = (input: {
 
     if (verdict.outcome === 'caught') {
       caughtClaims.add(claim.id);
+      addressedClaims.add(claim.id);
       caught.push({ claimId: claim.id, errorType: String(claim.errorType), flagId: flag.flagId });
       continue;
     }
@@ -138,6 +148,7 @@ export const resolveReport = (input: {
     // Everything else against a real error is unevidenced: named it, did not disprove it.
     // The note is for a group that reasoned and reasoned wrongly; a blank evidence box is
     // already explained by the category, and "wrong reasoning" would be untrue of it.
+    addressedClaims.add(claim.id);
     unevidenced.push({
       flagId: flag.flagId,
       claim: flag.claim,
@@ -156,7 +167,7 @@ export const resolveReport = (input: {
   return {
     workedLine: input.workedLine,
     caught,
-    missed: missedFrom(input.claims, caughtClaims),
+    missed: missedFrom(input.claims, addressedClaims),
     falseAccusations,
     unevidenced,
     unresolved,
@@ -166,10 +177,16 @@ export const resolveReport = (input: {
   };
 };
 
-/** Every ERROR claim with no caught flag against it. Derived, never asked for. */
-export const missedFrom = (claims: readonly Claim[], caughtClaims: ReadonlySet<string>): MissedEntry[] =>
+/**
+ * Every ERROR claim this group put no flag against at all. Derived, never asked for.
+ *
+ * `addressed` is caught *and* unevidenced claims, not caught alone: Missed answers "what
+ * did you not look at", and a claim the group named but could not support was looked at.
+ * It is reported under Unevidenced instead, once.
+ */
+export const missedFrom = (claims: readonly Claim[], addressed: ReadonlySet<string>): MissedEntry[] =>
   claims
-    .filter((claim) => claim.status === 'ERROR' && !caughtClaims.has(claim.id))
+    .filter((claim) => claim.status === 'ERROR' && !addressed.has(claim.id))
     .map((claim) => ({
       claimId: claim.id,
       errorType: String(claim.errorType),

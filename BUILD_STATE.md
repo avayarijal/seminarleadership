@@ -146,6 +146,36 @@ and the presenter team may find a memo nobody took. §14.2's bars are unaffected
 denominator is per error type and counts only the groups whose memo carried it. Accepted as the
 price of the choice being real; the card counts are the only nudge applied.
 
+**The loosened marking bar is not calibrated against live model output (§14.1).** The first
+trial run found a group that identified three of Rimu's five planted errors, wrote a bare
+error-type label as evidence for each, and scored 0. Two separate things were wrong and both
+are now changed: `caught` asks for the right **reason** rather than evidence that "genuinely
+disproves", and Missed is "every ERROR the group put no flag against at all" rather than "no
+*caught* flag" — those three claims had been listed under Missed *and* Unevidenced, the same
+work reported twice as two different failures.
+
+The reason this sits under gaps rather than under what was delivered: the bar was moved by
+rewriting `AUDIT_SYSTEM_PROMPT` and reasoning about it, **not** by watching Gemini mark real
+answers. A twelve-case scratchpad harness was written for exactly that — the trial group's
+three flags, loose-but-real reasoning, the floor ("wrong", "suspicious"), the right-target
+wrong-reason case, and the two traps — and could not be run, because the local `.dev.vars`
+key returns `API_KEY_INVALID`. The deployed secret is a different value and works; the trial
+run produced real reports. So the unit tests pin the prompt's *clauses* and nothing yet
+confirms the model obeys them. Re-run the harness with a valid local key, or watch one more
+trial run, before trusting the new bar in front of a room.
+
+That invalid local key is worth knowing on its own: `npm run dev` has a coach that 503s and
+an audit agent that falls back to degraded reports, and neither looks broken. It is DEPLOY.md's
+failure mode 2 in its local form.
+
+Half-credit was reconsidered here and rejected again. It would make the §14.2 bars, the §14.4
+board and the §14.3 comparison fractional — all three count catches as integers — and D15's
+argument about model consistency across several groups in one sitting still holds. The score
+is still `caught − falseAccusations`.
+
+`matchHints` is now sent to the audit agent as a recognition aid. It was authored with all
+four scenarios and read by nothing before this change. `difficulty` is still dead.
+
 **A prize can land on a group whose audit failed.** A degraded report scores 0 (§14.1), which
 will not usually win, but a session where several audits failed could rank on fallbacks. The
 board marks every degraded round with a flag and a tooltip so the presenter sees it before

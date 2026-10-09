@@ -201,6 +201,44 @@ describe('Missed is derived, never asked for', () => {
     }
   });
 
+  /**
+   * The trial-run failure this rule exists for: a group flagged three of Rimu's five
+   * errors, could not evidence any of them, and was shown all five under Missed as well
+   * as its three flags under Unevidenced — the same work reported twice, as two
+   * different failures.
+   */
+  it('does not list a claim the group flagged but could not evidence', () => {
+    const report = resolveReport({
+      claims: claims(),
+      flags: [flag('f1', 'the total'), flag('f2', 'the account managers')],
+      verdicts: [
+        { flagId: 'f1', outcome: 'caught', claimId: 'k2' },
+        { flagId: 'f2', outcome: 'unevidenced', claimId: 'k4' },
+      ],
+      workedLine: 'x',
+    });
+
+    // k2 was caught and k4 was named without support. Neither was missed.
+    expect(report.missed.map((entry) => entry.claimId)).toEqual(
+      ERRORS.filter((id) => id !== 'k2' && id !== 'k4'),
+    );
+    // k4 is still reported — once, where it belongs.
+    expect(report.unevidenced.map((entry) => entry.flagId)).toEqual(['f2']);
+    // And it still scores nothing. This changes what is reported, not what is marked.
+    expect(report.score).toBe(1);
+  });
+
+  it('still lists an error whose only flag was a false accusation of something else', () => {
+    // A flag on a TRUE claim addresses no error, so nothing is excused by it.
+    const report = resolveReport({
+      claims: claims(),
+      flags: [flag('f1', 'the 35%')],
+      verdicts: [{ flagId: 'f1', outcome: 'false_accusation', claimId: 'k1' }],
+      workedLine: 'x',
+    });
+    expect(report.missed.map((entry) => entry.claimId)).toEqual(ERRORS);
+  });
+
   it('never lists a TRUE claim as missed', () => {
     const missed = missedFrom(claims(), new Set());
     expect(missed).toHaveLength(5);
@@ -288,6 +326,27 @@ describe('what the audit agent is sent', () => {
     const payload = JSON.parse(body.contents[0]!.parts[0]!.text) as Record<string, unknown>;
     expect(Object.keys(payload).sort()).toEqual(['coachConversation', 'flags', 'key']);
     expect((payload['key'] as unknown[]).length).toBe(8);
+  });
+
+  it('sends matchHints as recognition aids for the claim a flag names', () => {
+    const body = buildAuditRequestBody(claims(), [flag('f1', 'the total')], []) as {
+      contents: Array<{ parts: Array<{ text: string }> }>;
+    };
+    const payload = JSON.parse(body.contents[0]!.parts[0]!.text) as {
+      key: Array<Record<string, unknown>>;
+    };
+    for (const entry of payload.key) expect(entry).toHaveProperty('matchHints');
+  });
+
+  it('marks on the reason, not the wording or the length', () => {
+    // The bar that cost a trial-run group three correct identifications. These are the
+    // load-bearing clauses: if one is edited away, the marking silently tightens again.
+    expect(AUDIT_SYSTEM_PROMPT).toContain('JUDGE THE REASON, NOT THE WORDING OR THE LENGTH');
+    expect(AUDIT_SYSTEM_PROMPT).toContain('none of them is required');
+    expect(AUDIT_SYSTEM_PROMPT).toContain('mark it caught');
+    // And the floor that keeps it a verification drill rather than a labelling game.
+    expect(AUDIT_SYSTEM_PROMPT).toContain('bare assertion with no reason in it');
+    expect(AUDIT_SYSTEM_PROMPT).toContain('a reason belonging to a different failure');
   });
 
   it('forbids scoring and certification in the prompt', () => {

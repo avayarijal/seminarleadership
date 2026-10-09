@@ -1010,14 +1010,35 @@ that round's coach conversation. The audit agent is the **only** component that 
 
 | Outcome | Condition | Score |
 |---|---|---|
-| **Caught** | Names a claim with status ERROR **and** cites evidence that genuinely disproves it | +1 |
-| **Unevidenced** | Names a planted error, but evidence is absent, trivially short, or does not disprove it | 0 |
+| **Caught** | Names a claim with status ERROR **and** gives the right reason for why it fails | +1 |
+| **Unevidenced** | Names a planted error, but evidence is absent, is bare assertion, or gives a reason belonging to a different failure | 0 |
 | **False accusation** | Names any claim with status TRUE (D17) | −1 |
 | **Unresolved** | Matches no claim | 0 |
 
-**Missed** = every ERROR claim with no matching caught flag, shown with its ground truth.
+**Missed** = every ERROR claim the group put **no flag against at all**, shown with its ground truth.
+Not "no *caught* flag": a claim the group named but could not support appears under Unevidenced, and
+appeared under Missed as well until a trial run showed what that reads like. A group that flagged
+three of Rimu's five errors without evidence was shown all five as Missed *and* its three flags as
+Unevidenced — the same work reported twice, as two different failures, to a group that had found
+most of them. Missed answers "what did you not look at", and that question has one honest answer per
+claim.
 
 Matching is by **substance, not wording**. Each error can be caught once.
+
+**The bar for Caught is the reason, not the wording (revised after the first trial run).** A group of
+three sharing one phone under a timer writes in fragments. "Arithmetic error", "the numbers don't add
+up" and a fully recomputed total are all Caught on a claim whose `errorType` is `arithmetic_error`;
+no quotation, figure or use of §15's vocabulary is required. What still scores 0 is bare assertion
+with no reason in it ("wrong", "suspicious") and a reason belonging to a different failure — calling
+a fabricated causal link a calculation error. The model is told that where it cannot tell, it should
+mark Caught, because guessing is already punished by the TRUE claims at −1 and under-crediting a
+group that did the work is the more expensive error.
+
+The earlier bar was evidence that **genuinely disproves** the claim. It cost a trial-run group three
+correctly identified errors out of five and scored it 0, which is not what the marking is for.
+
+`matchHints` — alternative phrasings and the figures involved, authored with each scenario — are sent
+to the audit agent as recognition aids. They were read by nothing before this change.
 
 **No half-credit** (D15). A flag naming the right claim for the wrong reason is Unevidenced, and the
 report says so: *"Right target, wrong reasoning."* The insight survives; the score stays consistent.

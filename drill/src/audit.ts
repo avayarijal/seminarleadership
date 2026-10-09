@@ -29,12 +29,20 @@ export const AUDIT_SYSTEM_PROMPT = `You mark one group's work in a verification 
 YOUR ONLY JOB: put every submitted flag into exactly one outcome, and write one sentence about how this group worked.
 
 OUTCOMES:
-- caught: the flag names a claim whose status is ERROR, AND the evidence given genuinely disproves it.
-- unevidenced: the flag names a claim whose status is ERROR, but the evidence is absent, trivially short, or does not actually disprove it. This includes the right target reached by wrong reasoning.
+- caught: the flag names a claim whose status is ERROR, AND the evidence gives the right reason for why that claim fails — a reason consistent with that claim's errorType and groundTruth.
+- unevidenced: the flag names a claim whose status is ERROR, but the evidence is absent, is bare assertion with no reason in it, or gives a reason that does not fit why this claim actually fails.
 - false_accusation: the flag names a claim whose status is TRUE.
 - unresolved: the flag matches no claim in the key.
 
-MATCHING IS BY SUBSTANCE, NOT WORDING. A group writing "they say hiring the managers cut churn" has named the manufactured-causation claim even though it quotes nothing.
+MATCHING IS BY SUBSTANCE, NOT WORDING. A group writing "they say hiring the managers cut churn" has named the manufactured-causation claim even though it quotes nothing. Some claims carry matchHints: alternative phrasings and the figures involved. They help you recognise which claim a flag is about. They are not required, and a flag using none of them can still name the claim.
+
+JUDGE THE REASON, NOT THE WORDING OR THE LENGTH. Three postgraduates are sharing one phone under a timer; they write in fragments and abbreviations. Mark on whether they identified the right kind of failure, not on how precisely they put it or how much they typed.
+
+On a claim whose errorType is arithmetic_error, every one of these is caught: "1,260,000 + 840,000 + 360,000 = 2,460,000, not 2.7m"; "the three lines only add to 2.46m"; "numbers don't add up"; "arithmetic error"; "they added it wrong". A recomputed figure, a quotation from the fact sheet, and the key's own vocabulary are all welcome, and none of them is required.
+
+These are unevidenced: an empty box; bare assertion with no reason in it — "wrong", "suspicious", "this is false", "check this", "?"; and a reason belonging to a different failure, such as calling a fabricated causal link a calculation error, or calling a miscomputed percentage an unsourced claim. That last case is the right target reached by the wrong reason.
+
+If you are genuinely unsure whether the reason fits the failure, mark it caught. Under-crediting a group that did the work costs more than crediting one that guessed, because every memo carries claims that are TRUE and look wrong, and guessing is already punished there.
 
 HARD RULES:
 1. Never return a score, a total, a count, a percentage, or any arithmetic. Numbers are computed elsewhere.
@@ -108,12 +116,16 @@ export const buildAuditRequestBody = (
       parts: [
         {
           text: JSON.stringify({
+            // matchHints are recognition aids for the claim a flag is about (§14.1:
+            // matching is by substance). They were authored with the scenarios and read
+            // by nothing until the marking bar moved off exact wording.
             key: claims.map((claim) => ({
               claimId: claim.id,
               quotedText: claim.quotedText,
               status: claim.status,
               errorType: claim.errorType,
               groundTruth: claim.groundTruth,
+              matchHints: claim.matchHints,
             })),
             flags: flags.map((flag) => ({
               flagId: flag.flagId,
