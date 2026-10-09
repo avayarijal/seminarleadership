@@ -45,9 +45,21 @@ panels stack and nothing is lost. The trap line was kept with the bars: it is th
 false-accusation half of the marking scheme and the whole reason the memos carry true claims
 that look invented.
 
-**Nothing is deployed.** The Worker has never been pushed to Cloudflare and the Gemini secret
-has never been set. DEPLOY.md is written and unrehearsed — the first deploy will be the first
-time those commands have been run.
+**It is deployed.** `https://verification-drill.avayarijal.workers.dev`, account
+`Avayarijal@gmail.com's Account`. Deployed 9 October 2026 from `main` at `2ae394b`, version
+`9cabb0cd`; two earlier deploys exist, on 12 September and 8 October. `GEMINI_API_KEY` is set
+on the Worker — `wrangler secret list` returns it — so DEPLOY.md's first-deploy sequence and
+its deploy-twice dance are both spent. Every deploy from here is the short list: build the
+client, typecheck, test, `wrangler deploy`.
+
+This paragraph said "Nothing is deployed. The Worker has never been pushed to Cloudflare and
+the Gemini secret has never been set" until the 9 October deploy, by which point it had been
+wrong for nearly a month. It is the one line in this file that someone will read at 8am on
+delivery day and act on, so it is worth more care than the rest.
+
+**DEPLOY.md's morning check is still unrehearsed.** Deployed is not rehearsed: nobody has yet
+run a session end to end on the deployed URL, on the venue's wifi, with someone else driving.
+That is still the highest-value hour remaining.
 
 **What is left:** deploy (DEPLOY.md), then a full two-round rehearsal on the venue's wifi with
 someone else driving. The rehearsal is the highest-value hour remaining and is not optional;

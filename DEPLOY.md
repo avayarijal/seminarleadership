@@ -43,7 +43,7 @@ npx wrangler whoami
 npm run build:client
 
 # 3. Last check before anything leaves the machine.
-#    A healthy run is 422 tests across 31 files. Read the count, not the colour:
+#    A healthy run is 487 tests across 35 files. Read the count, not the colour:
 #    a suite that collected only half its files also finishes green.
 npm run typecheck && npx vitest run
 npx wrangler deploy --dry-run
@@ -86,7 +86,7 @@ Afterwards the bindings are known good and unchanged, and `wrangler deploy` perf
 same bundle and validation before it uploads anything. Add it back the moment you touch
 `wrangler.jsonc`.
 
-A healthy test run here is the same 422 across 31 files.
+A healthy test run here is the same 487 across 35 files.
 
 ---
 
