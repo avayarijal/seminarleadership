@@ -2,8 +2,8 @@
  * The console's view of the §10.1 API.
  *
  * It carries the presenter endpoints and nothing else. There is no method here that
- * could reach a trio endpoint — not because the server would allow it (G7 refuses a
- * presenter token on every trio route) but because a projected screen should not contain
+ * could reach a group endpoint — not because the server would allow it (G7 refuses a
+ * presenter token on every group route) but because a projected screen should not contain
  * the code that would ask.
  */
 import { HttpClient } from '../../shared/http';
@@ -68,13 +68,41 @@ export interface AggregateView {
   trioCount: number;
   reportsCounted: number;
   bars: AggregateBar[];
-  trueClaimFlags: Array<{ claimId: string; scenarioId: string; count: number }>;
+  /** A total. The per-claim breakdown is not sent to a projected screen. */
+  trueClaimFlagCount: number;
 }
 
 export interface ComparisonView {
   sharedTypes: string[];
   round1: AggregateBar[];
   round2: AggregateBar[];
+}
+
+/**
+ * §14.4, the leaderboard.
+ *
+ * The one payload here that pairs a group's name with a score, which rule 4 permits only
+ * on a release-gated board. Note what it still cannot carry: no flag text, no evidence,
+ * no claim id, no ground truth. `errorTypes` are §15's shared vocabulary labels.
+ */
+export interface LeaderboardRound {
+  score: number;
+  errorTypes: string[];
+  degraded: boolean;
+}
+
+export interface LeaderboardRow {
+  trioName: string;
+  round1: LeaderboardRound | null;
+  round2: LeaderboardRound | null;
+  total: number | null;
+}
+
+export interface LeaderboardView {
+  round1Released: boolean;
+  round2Released: boolean;
+  rows: LeaderboardRow[];
+  winners: string[];
 }
 
 export class ConsoleApi extends HttpClient {
@@ -117,5 +145,9 @@ export class ConsoleApi extends HttpClient {
 
   comparison(sessionId: string): Promise<ComparisonView> {
     return this.request('GET', `/sessions/${sessionId}/comparison`);
+  }
+
+  leaderboard(sessionId: string): Promise<LeaderboardView> {
+    return this.request('GET', `/sessions/${sessionId}/leaderboard`);
   }
 }

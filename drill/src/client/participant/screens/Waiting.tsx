@@ -5,8 +5,8 @@ import { Column } from './Chrome';
  * itself in a moment.)" line. Nothing here advances on a timer: the screen changes when
  * the session's phase changes, which the guard notices on the next poll.
  *
- * The prototype also named the trio's business case here. Scenarios are dealt at start
- * now (§11), so there is nothing to name yet — and naming it early would tell a trio
+ * The prototype also named the group's business case here. The group picked its memo on
+ * /join (§11), but naming it again here would tell a group
  * which memo it is getting before the round begins.
  */
 export const Waiting = ({ trioName }: { trioName: string }) => (
@@ -24,7 +24,7 @@ export const Waiting = ({ trioName }: { trioName: string }) => (
       Waiting for the presenter to start
     </h2>
     <p style={{ margin: 0, opacity: 0.72 }}>
-      You're in as <strong>Trio {trioName}</strong>.
+      You're in as <strong>Group {trioName}</strong>.
     </p>
   </Column>
 );

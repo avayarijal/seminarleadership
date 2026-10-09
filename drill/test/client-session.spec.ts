@@ -95,7 +95,7 @@ describe('the API client', () => {
 
     api.setToken('tok.sig');
     await api.sessionByCode('QMRT4');
-    await api.enrol('abc', 'Table 4');
+    await api.enrol('abc', 'Table 4', 'korimako');
     await api.resume('abc', 'QK4M');
     expect(seen).toEqual([null, null, null]);
   });

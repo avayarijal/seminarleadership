@@ -209,7 +209,7 @@ describe('Missed is derived, never asked for', () => {
 });
 
 describe('right target, wrong reasoning (D15)', () => {
-  it('says so in words when a trio reasoned and reasoned wrongly', () => {
+  it('says so in words when a group reasoned and reasoned wrongly', () => {
     const report = resolveReport({
       claims: claims(),
       flags: [flag('f1', 'the total', 'It should be $3.1 million.')],
@@ -294,6 +294,6 @@ describe('what the audit agent is sent', () => {
     expect(AUDIT_SYSTEM_PROMPT).toContain('Never return a score');
     expect(AUDIT_SYSTEM_PROMPT).toContain('The key is closed.');
     expect(AUDIT_SYSTEM_PROMPT).toContain('safe to send');
-    expect(AUDIT_SYSTEM_PROMPT).toContain('Do not decide what the trio missed');
+    expect(AUDIT_SYSTEM_PROMPT).toContain('Do not decide what the group missed');
   });
 });

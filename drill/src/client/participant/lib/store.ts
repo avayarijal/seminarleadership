@@ -1,8 +1,8 @@
 /**
- * What survives a reload: the session, the trio, and the trio's bearer token.
+ * What survives a reload: the session, the group, and the group's bearer token.
  *
  * The device is shared by three people and may be closed, refreshed or handed over
- * mid-round, so the token has to outlive the page. It is scoped to one trio in one
+ * mid-round, so the token has to outlive the page. It is scoped to one group in one
  * session and expires with the session, which is what makes localStorage acceptable
  * here rather than merely convenient.
  *

@@ -39,7 +39,7 @@ export const expectErr = (
   return result.error;
 };
 
-/** Creates a session with N enrolled trios, still in the lobby. */
+/** Creates a session with N enrolled groups, still in the lobby, none having picked. */
 export const seedLobby = async (
   instance: SessionObject,
   trioCount: number,
@@ -48,7 +48,7 @@ export const seedLobby = async (
   expectOk(await instance.createSession({ ...defaultInput, ...input }));
   const ids: string[] = [];
   for (let i = 0; i < trioCount; i++) {
-    ids.push(expectOk(await instance.enrolTrio({ name: `Trio ${i + 1}` })).trioId);
+    ids.push(expectOk(await instance.enrolTrio({ name: `Group ${i + 1}` })).trioId);
   }
   return ids;
 };

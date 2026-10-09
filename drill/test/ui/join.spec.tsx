@@ -29,7 +29,7 @@ describe('the welcome brief (/join)', () => {
     const { calls } = mountJoin();
 
     expect(document.querySelector('[data-welcome-brief]')).toBeTruthy();
-    expect(screen.getByText(BRIEF.trio)).toBeTruthy();
+    expect(screen.getByText(BRIEF.group)).toBeTruthy();
     expect(screen.getByText(BRIEF.documents)).toBeTruthy();
     expect(screen.getByText(BRIEF.job)).toBeTruthy();
     expect(screen.getByText(BRIEF.evidence)).toBeTruthy();
@@ -79,7 +79,7 @@ describe('the welcome brief (/join)', () => {
 
     expect(brief).not.toMatch(/Korimako|Kererū|Kereru|Kōkako|Kokako|Rimu/i);
     expect(brief).not.toMatch(/round 2|second round|arithmetic|causation|unsourced/i);
-    // Nothing that tells a trio how many errors to look for, or that one claim is fine.
+    // Nothing that tells a group how many errors to look for, or that one claim is fine.
     expect(brief).not.toMatch(/\b(one|two|three|four|five|\d+)\s+(errors?|mistakes?|claims?)\b/i);
     expect(brief).not.toMatch(/not everything|some claims are (true|correct)|checks out/i);
   });
@@ -87,8 +87,8 @@ describe('the welcome brief (/join)', () => {
   it('leaves the join form exactly where it was', () => {
     mountJoin();
     expect(screen.getByLabelText('Join code')).toBeTruthy();
-    expect(screen.getByLabelText('Trio name')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Join as a trio' })).toBeTruthy();
+    expect(screen.getByLabelText('Group name')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Join as a group' })).toBeTruthy();
   });
 
   it('does not look up a half-typed code', async () => {

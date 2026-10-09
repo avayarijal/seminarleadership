@@ -3,7 +3,8 @@ import { ApiError, type Api, type Flag, type MemoSpan, type TrioDocuments, type 
 import { flagCountLabel, flagsMissingEvidence } from '../../lib/drill';
 import { ErrorNote } from '../Chrome';
 import { DocumentA, DocumentB } from './Documents';
-import { CatchList, type DraftFlag } from './CatchList';
+import { CatchList } from './CatchList';
+import { FlagSheet, type DraftFlag } from './FlagSheet';
 import { Coach } from './Coach';
 
 /**
@@ -23,7 +24,7 @@ import { Coach } from './Coach';
  *
  * `tab` still exists above the breakpoint and still holds whichever document was last
  * chosen; the wide layout simply stops honouring it, so shrinking the window returns the
- * trio to the document they were on.
+ * group to the document they were on.
  */
 export const Drill = ({
   api,
@@ -77,6 +78,14 @@ export const Drill = ({
   useEffect(() => {
     void reloadFlags().catch(() => setError('Could not load your catch list.'));
   }, [reloadFlags, state.round]);
+
+  // A new round closes any open sheet. The sheet survives everything a group does inside a
+  // round — that is its whole contract — but not the round ending underneath it: round 1's
+  // half-written claim quoting round 1's memo has no meaning against round 2's, and this
+  // component is never remounted between the two (App.tsx renders it without a key).
+  useEffect(() => {
+    setDraft(null);
+  }, [state.round]);
 
   const describe = (caught: unknown): string =>
     caught instanceof ApiError ? caught.message : 'Could not reach the server. Try again.';
@@ -137,6 +146,18 @@ export const Drill = ({
     }
   };
 
+  /**
+   * The memo sentence the open draft points at.
+   *
+   * Resolved from the span against the memo this group was dealt, never from draft.claim —
+   * the claim is the group's own words and stops matching the sentence the moment they
+   * reword it. §8 is what makes this resolvable at all: memoSpan is set at creation and
+   * never changed by an edit, so it still points where the group pointed.
+   */
+  const span = draft?.memoSpan ?? null;
+  const draftSentence =
+    span && documents ? documents.documentB[span.para]?.[span.sentence] ?? null : null;
+
   const incomplete = flagsMissingEvidence(flags);
 
   return (
@@ -182,7 +203,7 @@ export const Drill = ({
               disabled={frozen}
               onTapSentence={(sentence, span, existing) =>
                 // A sentence that already carries a flag opens that flag. Adding a second
-                // would cost the trio a slot: an error can only be caught once (§14.1).
+                // would cost the group a slot: an error can only be caught once (§14.1).
                 setDraft(
                   existing
                     ? {
@@ -198,18 +219,29 @@ export const Drill = ({
             />
           )}
 
-          {/* Below the tabs, not inside them: the form asks for the fact sheet, which lives
-              on the other tab. */}
+          {/* Pinned, and in the memo column at both widths: this is the form, and it
+              stays put while the group reads either document (§12 — /drill's local state
+              is an unsaved flag form and the tapped sentence, and neither belongs to a
+              tab). Rendered once, arranged by theme.css. */}
+          {draft && (
+            <FlagSheet
+              draft={draft}
+              sentence={draftSentence}
+              busy={busy}
+              onDraftChange={setDraft}
+              onCancel={() => setDraft(null)}
+              onSave={() => void save()}
+            />
+          )}
+
+          {/* A summary now, not a form: the sheet above writes the flags, this lists
+              them. Still below the tabs rather than inside them, so switching document
+              never hides a group's own catch list from it. */}
           <CatchList
             flags={flags}
-            draft={draft}
-            busy={busy}
             frozen={frozen}
             highlightedFlagIds={highlightedFlagIds}
             onOpenForm={() => setDraft({ flagId: null, claim: '', evidence: '', source: 'typed', memoSpan: null })}
-            onDraftChange={setDraft}
-            onCancel={() => setDraft(null)}
-            onSave={() => void save()}
             onEdit={(flag) =>
               setDraft({
                 flagId: flag.id,

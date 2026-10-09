@@ -9,7 +9,7 @@ import { Column, ErrorNote } from './Chrome';
  * Colour carries the argument here (TOKENS.md): terracotta marks a claim that did not
  * survive checking, sage marks the one that did. That is the only screen where the two
  * meet, and it is the pedagogical point — the trap is sage because it is correct, and a
- * trio that flagged it learns that suspicion without verification is its own failure.
+ * group that flagged it learns that suspicion without verification is its own failure.
  */
 const claimsAt = (claims: RevealClaim[], para: number, sentence: number): RevealClaim[] =>
   claims.filter((claim) => claim.memoSpan.para === para && claim.memoSpan.sentence === sentence);
@@ -215,7 +215,7 @@ export const Reveal = ({
       )}
 
       {/* The prototype ended with "Back to start". There is no start to go back to: after
-          round 1 the trio waits for the presenter, and after round 2 the session is done. */}
+          round 1 the group waits for the presenter, and after round 2 the session is done. */}
       <div
         className="card"
         style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', alignItems: 'flex-start' }}

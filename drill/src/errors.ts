@@ -15,6 +15,8 @@ export type ErrorCode =
   | 'invalid_name'
   | 'no_trios'
   | 'no_scenarios'
+  /** A group picked a round-1 memo that is not in this session's pool (§11). */
+  | 'unknown_scenario'
   | 'already_submitted'
   | 'round_not_started'
   | 'flags_missing_evidence'
@@ -30,7 +32,7 @@ export interface DrillError {
   /**
    * Flags the caller must fix before the request can succeed. Present only on
    * flags_missing_evidence, so the device can highlight exactly which rows are
-   * incomplete instead of making the trio hunt for them.
+   * incomplete instead of making the group hunt for them.
    */
   readonly flagIds?: readonly string[];
 }

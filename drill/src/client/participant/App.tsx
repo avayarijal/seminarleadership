@@ -61,7 +61,7 @@ export const App = ({ api, store }: { api?: Api; store?: SessionStore } = {}) =>
     state,
   });
 
-  // /reveal is the one move the trio makes for itself, and it only stands while the
+  // /reveal is the one move the group makes for itself, and it only stands while the
   // guard still says /report — a new round pulls the device back to /drill underneath it.
   const allowReveal = revealIsAllowed({ trio: session ? { trioId: session.trioId } : null, state });
   const effective: ParticipantRoute = revealOpen && allowReveal ? '/reveal' : route;

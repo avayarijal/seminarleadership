@@ -24,8 +24,10 @@ on-screen wording, interaction detail. It is not code to copy, and it is out of 
 three ways:
 
 1. It shows one round. The activity now runs two, with a debrief between them.
-2. Its join screen offers a scenario picker. Scenarios are now dealt out at round start
-   and nobody chooses.
+2. Its join screen offers a scenario picker, and so does ours again — a group chooses its
+   own round-1 memo by industry (spec D29). Its card grid is a live appearance reference;
+   the differences are that ours lists the session's real scenario pool, not the
+   placeholder companies in note 3, and shows how many groups have taken each memo.
 3. Its business cases are placeholder companies (Mātātā Logistics, Pūkeko Foods, Tauhou
    Studio) that were never real. The four actual scenarios are in the spec.
 
@@ -49,8 +51,23 @@ readable forever, including files deleted later.
    released. This is the activity's central guarantee — if it leaks, the exercise
    doesn't work, in front of a class.
 4. The presenter console gets projected onto a wall in front of the participants whose
-   work it describes. Its payload must be incapable of containing flags, scores, claim
-   identifiers, or ground truths.
+   work it describes. Its payloads must be incapable of containing flag text, evidence,
+   claim identifiers, ground truths, corrected memos, or scenario ids.
+
+   **Scores are the one exception, and only on the leaderboard** (spec §14.4): group
+   names, scores and error-type labels from the §15 vocabulary may be projected on
+   `/sessions/:id/leaderboard`, and only for a round that has already been released.
+   Nothing else may carry a score — `/sessions/:id/presenter`, which is on screen for the
+   whole round, still returns exactly nine fields and still fails a test if the substring
+   `score` appears anywhere in it.
+
+   This rule read "incapable of containing flags, **scores**, claim identifiers, or
+   ground truths" until the prize board was added. It was narrowed deliberately, not
+   eroded: the board got its own endpoint so the existing guarantee did not have to be
+   loosened, and the narrower line has its own guardrail test
+   (`drill/test/leaderboard.spec.ts`) that plants real answer material in storage and
+   asserts none of it reaches the payload. If a future change needs this rule relaxed
+   again, add an endpoint and a test — do not widen one that already passes.
 
 Rule 2 applies to the prototype as well: it currently carries an answer key in its client
 code. Do not copy that pattern, and do not lift scenario answer data out of it into any
@@ -73,14 +90,30 @@ isn't already here. If something seems to need one, say so and wait.
 
 Two client bundles ship from `/drill`: `participant/` and `console/`. The split is a
 security boundary, not a preference — the console bundle must contain no code path
-capable of rendering flags, scores, or answers, so an accidental import isn't available.
+capable of rendering flags or answers, so an accidental import isn't available. It does
+render scores, on the leaderboard and nowhere else (rule 4).
 
-## Terminology — use these exact words in every label, identifier, message and comment
+## Terminology — use these exact words in all copy, prose, prompts and comments
 
 **presenter team** (the four students running it) · **participants** (the class) ·
-**trio** · **trio member** · **Document A** (fact sheet) · **Document B** (memo) ·
+**group** · **group member** · **Document A** (fact sheet) · **Document B** (memo) ·
 **flag** · **catch list** · **coach** · **audit agent** · **scenario** · **round** ·
-**debrief** · **reveal** · **console**
+**debrief** · **reveal** · **console** · **board** (the leaderboard, §14.4)
+
+Not: facilitator, host, admin, user, team, trio, marker, grader, error, issue.
+
+**`trio` survives as an internal identifier, on purpose. Do not "fix" it.** The word the
+room reads is **group**; the word the code uses is still `trio` — in TypeScript names
+(`trioId`, `TrioState`, `expectedTrioCount`), in route paths (`/trios/:id`, `/sessions/:id/trios`), in the
+SQLite tables (`trios`, `trio_rounds`, `trioRoundId`) and in the signed token role
+(`role: 'trio'`). That mismatch is a decision, not rot: renaming the storage and the wire
+would invalidate every issued token and saved browser session for no gain the room can
+see, and the rename was scoped to what is read rather than what is referenced. A sweep
+that "tidies" these up is unwanted work and will break the schema.
+
+The line is: **a string a person reads says group; a name only the program reads may say
+trio.** Database enum values (`submittedBy: 'trio'`, `coach_messages.role`) are the
+program's, not a person's.
 
 Not: facilitator, host, admin, user, team, group, marker, grader, error, issue.
 

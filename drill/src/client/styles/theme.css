@@ -114,7 +114,7 @@
 }
 
 /* ── /drill: one page, two layouts (D28, §2.4) ─────────────────────────────
-   Trios are on laptops, with phones as a real fallback when a laptop fails, so
+   Groups are on laptops, with phones as a real fallback when a laptop fails, so
    both layouts are first-class. The width decides the arrangement and nothing
    else does: there is no device check, no user-agent string and no second
    build anywhere in the participant bundle. Every element below is in the DOM
@@ -137,12 +137,24 @@
 .app-bar-inner { max-width: 560px; margin: 0 auto; }
 
 .drill {
+  /* The fixed submit bar's height, declared once.
+     Two narrow-layout rules have to clear that bar and both used to carry their
+     own number for it: this element's bottom padding, and the flag sheet's
+     resting offset. A bar that changed height moved one and not the other. It
+     is declared here rather than on .app-shell-drill because .drill is the
+     element both rules are about and the one that always exists on this screen;
+     the sheet is a DOM descendant, so it inherits the value even though it is
+     positioned out of flow. */
+  --submit-bar-h: 96px;
+
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
   padding: var(--space-4);
-  /* Clears the fixed submit bar, which is out of flow. */
-  padding-bottom: 110px;
+  /* Clears the fixed submit bar, which is out of flow. The 14px is clearance
+     above the bar, not part of it — the sheet sits at the bar's height exactly,
+     the page's last line does not want to touch it. */
+  padding-bottom: calc(var(--submit-bar-h) + 14px);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -176,6 +188,67 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* ── The flag sheet ────────────────────────────────────────────────────────
+   The form is pinned rather than inline, and it closes on save or cancel and
+   on nothing else. No backdrop and no dismiss-on-outside: the sequence it is
+   built for is a group opening it from the memo, switching to the Document A
+   tab to find its evidence, typing that in and saving — so every gesture that
+   would normally close a sheet is a gesture this one has to survive.
+
+   Narrow: a sheet at the foot of the screen. It stops short of the bottom
+   rather than sitting flush on it, because the fixed submit bar is already
+   there and covering the round's hand-in button to write one flag is not a
+   trade worth making. 40dvh leaves the majority of the screen on the memo. */
+
+.flag-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--submit-bar-h);
+  z-index: 30;
+  width: calc(100% - var(--space-4) * 2);
+  max-width: 528px;
+  margin: 0 auto;
+  max-height: 40dvh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-accent-100);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: vd-sheet-up 160ms ease-out;
+}
+
+.flag-sheet-head { display: flex; flex-direction: column; gap: var(--space-2); flex: 0 0 auto; }
+
+/* The only scrolling part. Keeping the actions out of it is what makes save
+   and cancel reachable with a phone's keyboard open over half the screen. */
+.flag-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.flag-sheet-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+@keyframes vd-sheet-up {
+  from { transform: translateY(12px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flag-sheet { animation: none; }
 }
 
 @media (min-width: 900px) {
@@ -229,7 +302,7 @@
 
   /* Submit stays with the catch list it submits, and stays on screen: sticky to
      the foot of the memo column's own scrollport rather than a bar stretched
-     across a 1400px laptop. In the last thirty seconds of a round a trio must
+     across a 1400px laptop. In the last thirty seconds of a round a group must
      be able to hand in without hunting for the button. */
   .app-shell-drill .drill-submit {
     position: sticky;
@@ -242,15 +315,64 @@
   }
   .app-shell-drill .drill-submit-inner { max-width: none; }
 
-  /* The form opens directly under the memo instead of below however many flags
-     the trio has already written. Order, not a second render: the element does
-     not move in the DOM, so crossing the breakpoint mid-edit keeps the text. */
   .app-shell-drill .catch-head { order: -2; }
-  .app-shell-drill .catch-form { order: -1; }
+
+  /* Wide: not a bottom sheet at all, but a panel at the head of the memo column,
+     pinned to the top of that column's own scrollport so the memo scrolls under
+     it rather than carrying it away. Same element, same state, same DOM
+     position — order and position are all that change, which is why crossing
+     the breakpoint mid-edit keeps every character that has been typed.
+
+     There is no fixed bottom bar to avoid up here, so the sheet can take more
+     height; it still caps and scrolls internally so it can never swallow the
+     column it is pinned to. */
+  .app-shell-drill .flag-sheet {
+    order: -1;
+    position: sticky;
+    top: 0;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    z-index: 6;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    max-height: 46%;
+    animation: none;
+  }
 
   /* A genuine panel: full column height, transcript taking the slack, composer
      pinned at the foot. Four messages is not many, and a coach at the end of a
      scroll is a coach nobody opens. */
   .app-shell-drill .drill-rail .coach-panel { flex: 1 1 auto; min-height: 0; }
   .app-shell-drill .coach-transcript { max-height: none; flex: 1 1 auto; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   /console/chart — the debrief spread.
+
+   The bars, the board and the comparison are one exhibit read together: the
+   presenter says "this is what the room caught, this is who caught it" and
+   points at both. On a projector there is room for that side by side, and
+   scrolling between them in front of the class is the thing to avoid.
+
+   Appended after the participant block above, and on its own breakpoint, so
+   the 900px decision that governs /drill stays the first and only one of its
+   kind in this file — test/ui/drill-layout.spec.ts slices the file at it.
+
+   1100px, not 900: two panels of bars need more room than two documents do,
+   and a presenter's laptop at 1024 is better served by one column.           */
+
+.console-spread {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+/* The comparison is the closing exhibit (§14.3) and spans whatever it is given. */
+.console-spread-full { grid-column: 1 / -1; }
+
+@media (min-width: 1100px) {
+  .console-spread { grid-template-columns: 1fr 1fr; }
 }

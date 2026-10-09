@@ -26,7 +26,7 @@ describe('G2 — the presenter payload is safe to project', () => {
       expect(Object.keys(presenter).sort()).toEqual(
         ['endsAt', 'expectedTrioCount', 'joinCode', 'lateJoinOpen', 'phase', 'round', 'startedAt', 'submittedCount', 'trioNames'].sort(),
       );
-      expect(presenter.trioNames).toEqual(['Trio 1', 'Trio 2', 'Trio 3']);
+      expect(presenter.trioNames).toEqual(['Group 1', 'Group 2', 'Group 3']);
     });
   });
 

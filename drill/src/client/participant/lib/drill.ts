@@ -43,13 +43,13 @@ export const isUrgent = (startedAt: number | null, endsAt: number | null, now: n
 /**
  * Which memo sentences already carry a flag.
  *
- * Matched on the flag's memoSpan, not on its text. A trio that reworks its claim into
+ * Matched on the flag's memoSpan, not on its text. A group that reworks its claim into
  * its own words keeps the mark, and tapping a marked sentence opens the flag that is
  * already there instead of quietly adding a second — which would cost them a slot,
  * since an error can only be caught once (§14.1) and the duplicate resolves as
  * Unresolved.
  *
- * A typed flag has no span and marks nothing: the trio never pointed at a sentence.
+ * A typed flag has no span and marks nothing: the group never pointed at a sentence.
  */
 export const flagsForSpan = (flags: readonly Flag[], span: MemoSpan): Flag[] =>
   flags.filter(
@@ -67,7 +67,7 @@ export const flagAtSpan = (flags: readonly Flag[], span: MemoSpan): Flag | null 
 
 /**
  * The flags that would make a deliberate submit fail. §10.4 wants the form to block this
- * before the request, so the server's 422 is a backstop rather than the first a trio
+ * before the request, so the server's 422 is a backstop rather than the first a group
  * hears of it.
  */
 export const flagsMissingEvidence = (flags: readonly Flag[]): Flag[] =>

@@ -16,12 +16,34 @@ elsewhere has already caused two sections to go missing once (spec 1.8.1).
 
 ## Current state
 
-**Phase 16 is complete.** `005c87d` · specification at 1.8.1 (`c431adc`).
+**Phase 17 is complete.** Specification at 1.9.
 
-422 tests pass across 31 files, in two Vitest projects — `worker` (the Durable Object, the API
+487 tests pass across 35 files, in two Vitest projects — `worker` (the Durable Object, the API
 and the pure client modules, in the real Workers runtime) and `ui` (React screens in jsdom,
 plus every test that touches the filesystem). `npm run typecheck` and `npm run build:client`
 are clean.
+
+**Phase 17 changed two recorded decisions and one hard rule, which is unusual and worth
+reading before touching either area.** Groups now pick their own round-1 memo (D29, replacing
+D19's deal), and a leaderboard decides a prize on a projected screen (D30), which required
+narrowing CLAUDE.md's rule 4 and specification G2 from "no scores on the console" to "no
+scores except on a release-gated board". The narrowing was done by adding an endpoint and a
+guardrail test rather than by loosening the existing one: `/presenter` is still nine fields
+and `drill/test/guardrails.spec.ts` is unchanged by this phase. If a later change seems to
+want rule 4 relaxed again, that is the pattern to follow.
+
+**`/console/chart` is now a spread, not a column.** The bars, the board and the comparison
+sit in panels across the width of a projector instead of stacking down the console's 860px
+reading column, and the comparison reads across a row — one error type, round 1 and round 2
+side by side — instead of as two stacked bars per type. The reason is the debrief itself: the
+presenter says "this is what the room caught, this is who caught it" and points at both, and
+scrolling between them in front of the class was the thing to remove. The arrangement is
+decided in `theme.css` by width, the same way /drill's is (D28), on its own 1100px breakpoint
+so the 900px decision that governs the participant layout stays the only one of its kind in
+that file — `test/ui/drill-layout.spec.tsx` slices the stylesheet at it. Below 1100px the
+panels stack and nothing is lost. The trap line was kept with the bars: it is the
+false-accusation half of the marking scheme and the whole reason the memos carry true claims
+that look invented.
 
 **Nothing is deployed.** The Worker has never been pushed to Cloudflare and the Gemini secret
 has never been set. DEPLOY.md is written and unrehearsed — the first deploy will be the first
@@ -44,7 +66,7 @@ guardrail sweep (10). Each was pulled forward when the thing it depended on beca
 | **0. Scaffold** | Repository layout, `.gitignore`, README; repository set private (B14) | `ddc934f`, `51849e5` |
 | **2a/2b. Schema and lifecycle** | Worker, `SessionObject` on SQLite, six tables, phase transitions, scenario dealing, alarm auto-submit, signed tokens | `f576d4b`, `c156013` |
 | **2c. HTTP routes** | §10 endpoints wired, bearer-token auth, error mapping | `ac3545e` |
-| **2d. Flag CRUD** | Four flag endpoints, per-trio scoping, evidence-optional writes, read/write gate split, one write path for submit | `3c3306a`, `8e363c9`, `94f30a9` |
+| **2d. Flag CRUD** | Four flag endpoints, per-group scoping, evidence-optional writes, read/write gate split, one write path for submit | `3c3306a`, `8e363c9`, `94f30a9` |
 | **3. Content** | Four scenarios as typed modules, load-time validator, documents endpoint | `b92128e` |
 | **—. Design system** | Organic tokens and components; Google Fonts import removed, fonts self-hosted | `94ef1a2`, `aaaf654` |
 | **6a. Participant shell** | Vite, two bundles, phase guard, join/waiting/locked | `c21606b` |
@@ -59,6 +81,7 @@ guardrail sweep (10). Each was pulled forward when the thing it depended on beca
 | **11. Deploy prep** | Worker named `verification-drill`; DEPLOY.md written | `5970159` |
 | **15. Setup, QR, brief** | Console setup screen, unrecoverable-key handover, lobby QR (`uqr`), welcome brief on `/join` | `23b953d`, `220333c` |
 | **16. Wide layout, join link** | `/drill` side-by-side above 900px in CSS only; copyable and openable join link with a localhost warning | `005c87d` |
+| **17. Choice, board, vocabulary** | Memo picker on `/join` with live counts and a no-pick fallback (D29); projected leaderboard with per-round release gating, a tie-break and a payload guardrail (D30, D31); `trio` → `group` across all copy, prose and prompts; `/aggregate`'s claim-id breakdown reduced to a count | — |
 
 ---
 
@@ -87,7 +110,7 @@ holds the offset, so the view jumps to the top. Every piece of *state* survives 
 form keeps its text, flags, the chosen tab and the coach transcript are all untouched, and a
 test asserts the form's textarea is literally the same DOM node afterwards. Preserving the
 offset too would mean observing the resize in JavaScript, which is exactly the device-detection
-the layout is built to avoid (D28). Acceptable because a trio resizes its window approximately
+the layout is built to avoid (D28). Acceptable because a group resizes its window approximately
 never; the case this protects is a laptop dying and a phone taking over, which is a fresh page
 load in any event.
 
@@ -95,13 +118,47 @@ load in any event.
 by-code lookup at the moment the code resolves (§10.2). If a presenter then changes the round
 length in the lobby, a device already sitting on `/join` keeps showing the old figure until it
 reloads; devices joining after the change get the new one. Acceptable because the window is a
-few seconds wide, the screen is replaced the moment the round starts, and the clock a trio
+few seconds wide, the screen is replaced the moment the round starts, and the clock a group
 actually works to comes from `endsAt` on its own state (G5) — which is always right.
 
-**The chart needed reopening to pick up a late report.** Fixed in `4640ddc`: the console bumps
-a revision on every realtime event and the open chart re-reads its counts, saying so on screen
-when a report arrived after it opened. Recorded because the failure was invisible — a projected
-chart that is quietly one report stale looks exactly like a correct one.
+**The memo pick counts are polled, not pushed.** `/join` holds no token, so it cannot open a
+socket, and §10.5's realtime event list is closed by a test — adding an eighth event type to
+carry pick counts would open a list that is shut on purpose. The join screen therefore re-reads
+the by-code lookup every five seconds while it is mounted. Acceptable because the counts are
+advisory: they exist so a room can spread itself, and nothing breaks if one is a few seconds
+old. A failed poll keeps the last known counts rather than emptying the picker.
+
+**The room can land on one or two memos instead of three.** There is no cap on duplicate picks
+(D29), so §16.3's "same errors, different industry" observation is weaker if the class clusters,
+and the presenter team may find a memo nobody took. §14.2's bars are unaffected — the
+denominator is per error type and counts only the groups whose memo carried it. Accepted as the
+price of the choice being real; the card counts are the only nudge applied.
+
+**A prize can land on a group whose audit failed.** A degraded report scores 0 (§14.1), which
+will not usually win, but a session where several audits failed could rank on fallbacks. The
+board marks every degraded round with a flag and a tooltip so the presenter sees it before
+announcing. Not resolved further because the alternative — excluding degraded rounds from the
+ranking — silently removes a group from a prize it might have won, which is worse than a
+presenter reading a marker.
+
+**The chart needed reopening to pick up a late report.** Fixed twice. `4640ddc` made the
+console bump a revision on every realtime event and had the open chart re-read its counts,
+saying so on screen when a report arrived after it opened. That was not enough, and the
+failure was seen in testing: a group's report landed after release, the group was holding it,
+and the projected chart read "0 of 1 reports counted" for the rest of the debrief. The
+revision only moves when a realtime event arrives, and §10.5 has no event for a report
+landing — deliberately, because one would hand a participant device the signal it needs to
+jump the release gate (G3). Nothing could tell the chart, so the chart now asks: it re-reads
+the aggregate, the board and the comparison every `CHART_REFRESH_MS` while it is mounted, and
+stops once `reportsCounted` reaches `trioCount`. This also covers the fallback path in
+`shared/realtime.ts`, where a blocked WebSocket means no event reaches the console at all and
+the revision never moves for the whole seminar. Covered by two tests in
+`test/ui/console.spec.tsx`. The same change clears a stale error on a successful fetch, so one
+dropped request no longer leaves the error screen up on the wall permanently.
+
+Recorded at length because the failure was invisible from the console — a projected chart that
+is quietly one report stale looks exactly like a correct one, and the first fix looked like it
+had closed the gap.
 
 **Round lengths and coach budgets are estimates.** D23's 480/360 and 4/3 have never been run
 against a real room. They are session parameters with no defaults baked into code, so B11 can
@@ -122,8 +179,8 @@ solely to catch this; it is the one component that cannot be verified by looking
 before a change simply lacks the columns.
 
 - `ec1c209` added `memoSpanPara` and `memoSpanSentence` to `flags`, so a tapped sentence stays
-  marked after a trio rewords its claim.
-- `8be959a` added `auditOwed` to trio rounds, so an audit survives the object being evicted
+  marked after a group rewords its claim.
+- `8be959a` added `auditOwed` to group rounds, so an audit survives the object being evicted
   mid-generation.
 
 **Create a fresh session on the day. Never reuse one from testing.** A session created before

@@ -3,12 +3,12 @@ import type { RealtimeStatus } from '../../shared/realtime';
 
 /**
  * The sticky header every participant screen sits under, carried over from the
- * prototype: title, role tag, then the trio's identity pushed to the right.
+ * prototype: title, role tag, then the group's identity pushed to the right.
  *
- * The resume code lives here (D6). One device per trio is a single point of failure, so
- * the code that recovers the trio has to be readable at a glance, on whatever screen
+ * The resume code lives here (D6). One device per group is a single point of failure, so
+ * the code that recovers the group has to be readable at a glance, on whatever screen
  * they happen to be on when the phone dies — but it is not an instruction, so it sits
- * quietly beside the trio name rather than announcing itself.
+ * quietly beside the group name rather than announcing itself.
  */
 export const Header = ({
   trioName,
@@ -48,7 +48,7 @@ export const Header = ({
       <span className="tag tag-accent">Participant</span>
       <span style={{ flex: 1 }} />
       <ConnectionNote connection={connection} />
-      {trioName && <span style={{ fontSize: '13px', opacity: 0.75 }}>Trio {trioName}</span>}
+      {trioName && <span style={{ fontSize: '13px', opacity: 0.75 }}>Group {trioName}</span>}
       {resumeCode && (
         <span
           title="Your resume code. Enter it on another device if this one fails."
@@ -103,7 +103,7 @@ export const ErrorNote = ({ children }: { children: ReactNode }) => (
  * A quiet word when the connection is not live.
  *
  * Visible, because a device that is silently out of date in a timed exercise is worse
- * than one that says so — but small, because it is not the trio's problem to solve and
+ * than one that says so — but small, because it is not the group's problem to solve and
  * the drill keeps running on the fallback either way.
  */
 export const ConnectionNote = ({ connection }: { connection: RealtimeStatus }) => {

@@ -172,22 +172,22 @@ button:disabled   { opacity: 0.45; }
 ## What the two accents mean — keep this consistent as you add screens
 
 **Terracotta (`--color-accent`) is the participant's own stake in the round: pressure, action, and
-error.** It marks the things that belong to the trio and the things that cost them something. In the
+error.** It marks the things that belong to the group and the things that cost them something. In the
 prototype that is the participant header tint, every primary action (Join, Add flag, Save flag,
 Submit), the live flag counter, the countdown in its urgent final 20% (`accent-600`, pulsing), the
 selected business case, the flag-form surface, the "false accusation" rule on the report, and the
-five planted errors highlighted in the reveal. If a new screen introduces something the trio must
+five planted errors highlighted in the reveal. If a new screen introduces something the group must
 decide, commit to, or answer for, it is terracotta.
 
 **Sage (`--color-accent-2`) is the system's voice and the room's: method, oversight, and things that
-hold up.** It marks what the trio does not own. In the prototype that is the entire presenter console
+hold up.** It marks what the group does not own. In the prototype that is the entire presenter console
 identity (`accent-2-800` header — the deliberate role signal, so a projected screen never reads as a
 participant screen), the coach panel and its budget-spent note, the "caught" labels on the report,
 the trap's distinct highlight in the reveal (*correct — this one was bait*), the room submission
 progress bars, and the closing card. If a new screen shows the presenter team's view, the coach
 talking about method, or a claim that checks out, it is sage.
 
-The line that keeps this legible: **terracotta for what the trio is accountable for; sage for what
+The line that keeps this legible: **terracotta for what the group is accountable for; sage for what
 observes or verifies them.** The one place they meet is the reveal, where sage-vs-terracotta
 highlighting is the actual pedagogical point — sage means "this survived checking," terracotta means
 "this didn't."

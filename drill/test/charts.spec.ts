@@ -195,19 +195,31 @@ describe('a missing report is visible, not silent', () => {
   });
 });
 
-describe('trueClaimFlags', () => {
-  it('counts how many trios flagged each true claim', async () => {
+describe('trueClaimFlagCount', () => {
+  it('counts how many false accusations the room made', async () => {
     const s = await seed(3);
     await submitAll(s, 1);
     await writeReport(s.sessionId, s.trios[0]!.trioId, 1, [], [{ claimId: 'k1' }]);
     await writeReport(s.sessionId, s.trios[1]!.trioId, 1, [], [{ claimId: 'k1' }]);
     await writeReport(s.sessionId, s.trios[2]!.trioId, 1, [], []);
 
-    const view = await aggregate(s, 1);
-    const total = view.trueClaimFlags.reduce((sum, each) => sum + each.count, 0);
-    expect(total).toBe(2);
-    expect(view.trueClaimFlags[0]!.claimId).toBe('k1');
-    expect(view.trueClaimFlags[0]!.scenarioId).toBeTruthy();
+    expect((await aggregate(s, 1)).trueClaimFlagCount).toBe(2);
+  });
+
+  /**
+   * The breakdown used to ship as [{claimId, scenarioId, count}]. The chart only ever
+   * summed it, and claim identifiers stay forbidden on a projected screen even under the
+   * narrowed rule 4 (§7 G2), so the ids are no longer in the payload at all.
+   */
+  it('carries no claim id to the console', async () => {
+    const s = await seed(1);
+    await submitAll(s, 1);
+    await writeReport(s.sessionId, s.trios[0]!.trioId, 1, [], [{ claimId: 'k1' }]);
+
+    const serialised = JSON.stringify(await aggregate(s, 1));
+    expect(serialised).not.toContain('k1');
+    expect(serialised).not.toContain('claimId');
+    expect(serialised).not.toContain('scenarioId');
   });
 });
 

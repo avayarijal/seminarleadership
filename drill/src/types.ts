@@ -56,13 +56,15 @@ export interface Session extends Omit<SessionRow, 'singleton' | 'round1ScenarioI
   lateJoinOpen: boolean;
 }
 
-/* -- trios ---------------------------------------------------------------- */
+/* -- trios ----------------------------------------------------------------- */
 
 export interface TrioRow {
   id: string;
   sessionId: string;
   name: string;
   resumeCode: string;
+  /** The round-1 scenario picked at enrolment (§11). Null when the pick never arrived. */
+  chosenScenarioId: string | null;
   createdAt: Timestamp;
 }
 
@@ -90,7 +92,7 @@ export interface FlagRow {
   id: string;
   trioRoundId: string;
   claim: string;
-  /** May be empty in storage while a trio is still typing (D10, D9). */
+  /** May be empty in storage while a group is still typing (D10, D9). */
   evidence: string;
   source: FlagSource;
   /** Both null, or both set. Enforced by a CHECK constraint. */

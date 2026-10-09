@@ -88,7 +88,7 @@ export const resolveReport = (input: {
   for (const verdict of input.verdicts) {
     const flag = flagsById.get(verdict.flagId);
     if (!flag) {
-      discarded.push(`flagId '${verdict.flagId}' was not submitted by this trio`);
+      discarded.push(`flagId '${verdict.flagId}' was not submitted by this group`);
       continue;
     }
     if (decided.has(flag.flagId)) {
@@ -136,7 +136,7 @@ export const resolveReport = (input: {
     }
 
     // Everything else against a real error is unevidenced: named it, did not disprove it.
-    // The note is for a trio that reasoned and reasoned wrongly; a blank evidence box is
+    // The note is for a group that reasoned and reasoned wrongly; a blank evidence box is
     // already explained by the category, and "wrong reasoning" would be untrue of it.
     unevidenced.push({
       flagId: flag.flagId,
@@ -145,7 +145,7 @@ export const resolveReport = (input: {
     });
   }
 
-  // A flag the model forgot is still the trio's work; it resolves, it does not vanish.
+  // A flag the model forgot is still the group's work; it resolves, it does not vanish.
   for (const flag of input.flags) {
     if (!decided.has(flag.flagId)) {
       discarded.push(`flag '${flag.flagId}' was not categorised; defaulted to unresolved`);
@@ -177,7 +177,7 @@ export const missedFrom = (claims: readonly Claim[], caughtClaims: ReadonlySet<s
     }));
 
 /**
- * What a trio gets when the model could not be reached twice (§14.1).
+ * What a group gets when the model could not be reached twice (§14.1).
  *
  * The flag count and the missed list are the two things that need no model at all, so
  * they are what the fallback carries. It is marked degraded so nobody mistakes it for a

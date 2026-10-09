@@ -6,7 +6,7 @@ import { CHROME } from '../copy';
  * The console's shell.
  *
  * Dark sage (accent-2-800), as the prototype has it, and deliberately so: sage is the
- * system's voice and the room's, terracotta is the trio's own stake (TOKENS.md). This
+ * system's voice and the room's, terracotta is the group's own stake (TOKENS.md). This
  * screen is projected in front of the participants whose work it describes, and it must
  * never read as one of their screens.
  */
@@ -77,7 +77,7 @@ export const Refusal = ({ children }: { children: ReactNode }) => (
  * A quiet word when the connection is not live.
  *
  * Visible, because a device that is silently out of date in a timed exercise is worse
- * than one that says so — but small, because it is not the trio's problem to solve and
+ * than one that says so — but small, because it is not the group's problem to solve and
  * the drill keeps running on the fallback either way.
  */
 export const ConnectionNote = ({ connection }: { connection: RealtimeStatus }) => {

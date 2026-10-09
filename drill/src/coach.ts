@@ -14,7 +14,7 @@ export { COACH_SYSTEM_PROMPT };
  * The drill instructions go with the system prompt (§13.1).
  *
  * They are the rules of the exercise — evidence required for every flag, not everything
- * suspicious is wrong, flags without evidence count against you — and a trio asking what
+ * suspicious is wrong, flags without evidence count against you — and a group asking what
  * the rules are should get an answer rather than a deflection. They are the same text for
  * all four scenarios and contain no document content, so §13.1's structural constraint is
  * untouched: this tells the coach what the exercise is, not what the memo says.
@@ -59,7 +59,7 @@ export type CoachOutcome =
 
 export interface CoachRequest {
   apiKey: string;
-  /** This trio's conversation for the current round only. Never another round's. */
+  /** This group's conversation for the current round only. Never another round's. */
   history: readonly CoachTurn[];
   message: string;
   fetchImpl?: typeof fetch;
@@ -84,7 +84,7 @@ export const buildCoachRequestBody = (history: readonly CoachTurn[], message: st
   generationConfig: {
     temperature: 0.7,
     maxOutputTokens: 2048,
-    // Two to four sentences of method advice needs no deliberation, and a trio is
+    // Two to four sentences of method advice needs no deliberation, and a group is
     // waiting with a clock running.
     thinkingConfig: { thinkingLevel: 'low' },
   },
@@ -106,7 +106,7 @@ export const askCoach = async (request: CoachRequest): Promise<CoachOutcome> => 
       signal: controller.signal,
     });
   } catch (caught) {
-    // An abort and a dead socket are the same to a trio: no answer, no charge.
+    // An abort and a dead socket are the same to a group: no answer, no charge.
     return { ok: false, reason: controller.signal.aborted ? 'timeout' : 'api_error' };
   } finally {
     clearTimeout(timer);

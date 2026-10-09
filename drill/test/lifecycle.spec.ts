@@ -81,7 +81,17 @@ describe('startRound1', () => {
     });
   });
 
-  it('deals 9 trios across 3 scenarios exactly evenly', async () => {
+  /**
+   * §11. Groups pick their own memo now, so the thing under test here is the FALLBACK:
+   * seedLobby enrols nobody with a pick, which is what a room of devices that all failed
+   * their lookup would look like. thinnestScenario counts the rows this loop has already
+   * written, so the result is still an even spread and nobody lands on an empty screen.
+   *
+   * These two used to assert D19's shuffled deal. D19 is withdrawn; an even spread is no
+   * longer promised when groups choose, and is only still asserted on the path where
+   * nobody did.
+   */
+  it('spreads groups that never picked evenly across the pool', async () => {
     await withObject(freshObject(), async (instance, state) => {
       await seedLobby(instance, 9);
       expectOk(await instance.startRound1());
@@ -89,11 +99,65 @@ describe('startRound1', () => {
     });
   });
 
-  it('deals 10 trios as evenly as 3 scenarios allow', async () => {
+  it('spreads 10 unpicked groups as evenly as 3 scenarios allow', async () => {
     await withObject(freshObject(), async (instance, state) => {
       await seedLobby(instance, 10);
       expectOk(await instance.startRound1());
       expect(Object.values(scenarioCounts(state, 1)).sort()).toEqual([3, 3, 4]);
+    });
+  });
+
+  it("gives every group the memo it picked, however lopsided the room's choices", async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      expectOk(await instance.createSession(defaultInput));
+      for (const name of ['A', 'B', 'C', 'D']) {
+        expectOk(await instance.enrolTrio({ name, scenarioId: 'kokako' }));
+      }
+      expectOk(await instance.enrolTrio({ name: 'E', scenarioId: 'kereru' }));
+      expectOk(await instance.startRound1());
+
+      // No balancing, no cap: four groups wanted the banking memo and four got it.
+      expect(scenarioCounts(state, 1)).toEqual({ kokako: 4, kereru: 1 });
+    });
+  });
+
+  it('fills the thinnest gap for a group that did not pick, counting the picks', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      expectOk(await instance.createSession(defaultInput));
+      expectOk(await instance.enrolTrio({ name: 'Picked', scenarioId: 'kokako' }));
+      expectOk(await instance.enrolTrio({ name: 'Picked too', scenarioId: 'kokako' }));
+      expectOk(await instance.enrolTrio({ name: 'Did not pick' }));
+      expectOk(await instance.startRound1());
+
+      const counts = scenarioCounts(state, 1);
+      expect(counts['kokako']).toBe(2);
+      // The unpicked group went to one of the two nobody had taken, not onto the pile.
+      expect(Object.keys(counts)).toHaveLength(2);
+    });
+  });
+
+  it("refuses a pick that is not in the session's pool", async () => {
+    await withObject(freshObject(), async (instance) => {
+      expectOk(await instance.createSession({ ...defaultInput, round1ScenarioIds: ['korimako'] }));
+      // 'rimu' is real content and is this session's round-2 memo — it is still not a
+      // round-1 choice, and the pool is what decides that (D20).
+      expect(expectErr(await instance.enrolTrio({ name: 'A', scenarioId: 'rimu' })).code).toBe('unknown_scenario');
+      expect(expectErr(await instance.enrolTrio({ name: 'A', scenarioId: 'nonsense' })).code).toBe('unknown_scenario');
+    });
+  });
+
+  it('honours a pick made by a group admitted late into a running round', async () => {
+    await withObject(freshObject(), async (instance, state) => {
+      await seedLobby(instance, 3);
+      expectOk(await instance.startRound1());
+      expectOk(await instance.setLateJoin({ open: true }));
+
+      const late = expectOk(await instance.enrolTrio({ name: 'Late', scenarioId: 'kereru' }));
+      expect(late.scenarioId).toBe('kereru');
+      const row = state.storage.sql
+        .exec('SELECT scenarioId FROM trio_rounds WHERE trioId = ? AND round = 1', late.trioId)
+        .one();
+      expect(String(row['scenarioId'])).toBe('kereru');
     });
   });
 
