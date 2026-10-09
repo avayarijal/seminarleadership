@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from '../../src/client/console/App';
-import { Chart } from '../../src/client/console/screens/Chart';
+import { Chart, CHART_REFRESH_MS } from '../../src/client/console/screens/Chart';
 import { ConsoleApi, type PresenterState } from '../../src/client/console/lib/api';
 import {
   allTriosIn,
@@ -399,6 +399,229 @@ describe('/console/chart', () => {
     expect(screen.getAllByText('manufactured causation').length).toBeGreaterThan(0);
     // §14.3: no "3.1 of 5 versus 1.8 of 5" anywhere.
     expect(document.body.textContent).not.toMatch(/\d\.\d of \d/);
+  });
+});
+
+/**
+ * The debrief spread — the bars, the board and the comparison as panels across a
+ * projector rather than down one reading column.
+ *
+ * What is worth holding here is not the pixels but the two claims the layout makes: the
+ * bars and the board are on screen together, and the comparison reads across a row
+ * rather than down two stacks. Both are about what a presenter can point at without
+ * scrolling in front of the class.
+ */
+describe('/console/chart — the layout of the spread', () => {
+  const COMPARISON = {
+    sharedTypes: ['arithmetic_error', 'manufactured_causation', 'unsourced_claim'],
+    round1: [
+      { errorType: 'arithmetic_error', caughtCount: 2, outOf: 2 },
+      { errorType: 'manufactured_causation', caughtCount: 0, outOf: 2 },
+      { errorType: 'unsourced_claim', caughtCount: 0, outOf: 2 },
+    ],
+    round2: [
+      { errorType: 'arithmetic_error', caughtCount: 1, outOf: 2 },
+      { errorType: 'manufactured_causation', caughtCount: 0, outOf: 2 },
+      { errorType: 'unsourced_claim', caughtCount: 1, outOf: 2 },
+    ],
+  };
+
+  const BOARD_VIEW = {
+    round1Released: true,
+    round2Released: true,
+    rows: [
+      {
+        trioName: 'aassdd',
+        round1: { score: 1, degraded: false, errorTypes: ['arithmetic_error'] },
+        round2: { score: 2, degraded: false, errorTypes: ['derived_figure_error', 'unsourced_claim'] },
+        total: 3,
+      },
+    ],
+    winners: ['aassdd'],
+  };
+
+  const openChart = (round: 1 | 2, comparison: unknown) => {
+    mounted(presenter({ phase: 'released', round, submittedCount: 2, expectedTrioCount: 2 }), (call) => {
+      if (call.path.includes('/aggregate')) {
+        return {
+          status: 200,
+          body: {
+            round,
+            trioCount: 2,
+            reportsCounted: 2,
+            bars: [{ errorType: 'arithmetic_error', caughtCount: 1, outOf: 2 }],
+            trueClaimFlagCount: 0,
+          },
+        };
+      }
+      if (call.path.includes('/leaderboard')) return { status: 200, body: BOARD_VIEW };
+      if (call.path.includes('/comparison')) {
+        return comparison
+          ? { status: 200, body: comparison }
+          : { status: 403, body: { error: { code: 'forbidden', message: 'no' } } };
+      }
+      return null;
+    });
+  };
+
+  it('puts the bars and the board on screen together, in their own panels', async () => {
+    openChart(2, COMPARISON);
+    fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
+
+    await screen.findByText('What the room caught');
+    // Both exhibits, both present, neither nested inside the other.
+    const chart = screen.getByText('What the room caught').closest('section');
+    const board = screen.getByText('The board').closest('section');
+    expect(chart).toBeTruthy();
+    expect(board).toBeTruthy();
+    expect(chart).not.toBe(board);
+    expect(chart?.contains(board as Node)).toBe(false);
+  });
+
+  it('gives the comparison the full width of the spread, below the other two', async () => {
+    openChart(2, COMPARISON);
+    fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
+
+    await screen.findByText('Round 1 against round 2');
+    const full = document.querySelectorAll('.console-spread-full');
+    expect(full.length).toBe(1);
+    expect(full[0]?.textContent).toContain('Round 1 against round 2');
+  });
+
+  it('reads the comparison across a row: one error type, both rounds', async () => {
+    openChart(2, COMPARISON);
+    fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
+
+    await screen.findByText('Round 1 against round 2');
+    const row = screen
+      .getByText('Round 1 against round 2')
+      .closest('section')
+      ?.querySelector('tbody tr');
+    expect(row).toBeTruthy();
+    // The error type names the row; the two counts sit in it, in round order.
+    expect(row?.textContent).toContain('arithmetic error');
+    expect(row?.textContent).toContain('2/2');
+    expect(row?.textContent).toContain('1/2');
+  });
+
+  it('shows two panels and no comparison at the first debrief', async () => {
+    openChart(1, null);
+    fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
+
+    await screen.findByText('The board');
+    expect(screen.queryByText('Round 1 against round 2')).toBeNull();
+    expect(document.querySelectorAll('.console-spread-full').length).toBe(0);
+  });
+
+  it('keeps the trap line with the bars — the other half of the marking scheme', async () => {
+    openChart(2, COMPARISON);
+    fireEvent.click(await screen.findByRole('button', { name: 'What the room caught' }));
+
+    const chart = (await screen.findByText('What the room caught')).closest('section');
+    expect(chart?.textContent).toContain('No group flagged a claim that was correct.');
+  });
+});
+
+/**
+ * The chart refreshes itself while it is on the wall.
+ *
+ * The bug this covers: a group submits, the presenter releases, the console opens the
+ * chart, and the audit lands a few seconds later. §10.5 has no event for a report
+ * arriving — deliberately, so no participant device can be told early (G3) — so
+ * `revision` never moves, and the projected screen said "0 of 1 reports counted" for
+ * the rest of the debrief while the group was holding its report.
+ */
+describe('the chart refreshes itself', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** One group, one round. `state` is read at request time, so a test can move it. */
+  const chartApi = (state: { counted: number; score: number | null }, onAggregate?: () => void) =>
+    new ConsoleApi({
+      fetchImpl: (async (input: RequestInfo | URL) => {
+        const path = String(input);
+        const reply = (body: unknown) =>
+          new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+
+        if (path.includes('/aggregate')) {
+          onAggregate?.();
+          return reply({
+            round: 1,
+            trioCount: 1,
+            reportsCounted: state.counted,
+            bars: state.counted === 0 ? [] : [{ errorType: 'arithmetic_error', caughtCount: 1, outOf: 1 }],
+            trueClaimFlagCount: 0,
+          });
+        }
+        if (path.includes('/leaderboard')) {
+          return reply({
+            round1Released: true,
+            round2Released: false,
+            rows: [
+              {
+                trioName: 'Table 4',
+                round1:
+                  state.score === null
+                    ? null
+                    : { score: state.score, degraded: false, errorTypes: ['arithmetic_error'] },
+                round2: null,
+                total: null,
+              },
+            ],
+            winners: [],
+          });
+        }
+        return new Response(JSON.stringify({ error: { code: 'forbidden', message: 'no' } }), { status: 403 });
+      }) as unknown as typeof fetch,
+    });
+
+  it('picks up a report that lands after the chart is already up', async () => {
+    const state = { counted: 0, score: null as number | null };
+    render(<Chart api={chartApi(state)} sessionId="abc" round={1} comparisonAvailable={false} revision={0} />);
+
+    await vi.waitFor(() => expect(screen.getByText(/0 of 1 reports counted/)).toBeTruthy());
+    // The board shows the same absence: an em dash, and nothing caught.
+    expect(screen.getByText('Nothing caught')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
+
+    // The audit finishes. Nothing announces it and `revision` does not move.
+    state.counted = 1;
+    state.score = 2;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CHART_REFRESH_MS);
+    });
+
+    await vi.waitFor(() => expect(screen.getByText('1/1')).toBeTruthy());
+    expect(screen.queryByText(/reports counted/)).toBeNull();
+    expect(screen.getByText(/a report arrived after this chart opened/)).toBeTruthy();
+    // And the board caught up with it.
+    expect(screen.queryByText('Nothing caught')).toBeNull();
+    expect(screen.queryByText('—')).toBeNull();
+    expect(screen.getByText('Caught: arithmetic error')).toBeTruthy();
+  });
+
+  it('stops asking once every report is counted', async () => {
+    let aggregateCalls = 0;
+    const state = { counted: 1, score: 2 as number | null };
+    render(
+      <Chart
+        api={chartApi(state, () => {
+          aggregateCalls += 1;
+        })}
+        sessionId="abc"
+        round={1}
+        comparisonAvailable={false}
+        revision={0}
+      />,
+    );
+
+    await vi.waitFor(() => expect(screen.getByText('1/1')).toBeTruthy());
+    const settled = aggregateCalls;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CHART_REFRESH_MS * 5);
+    });
+    expect(aggregateCalls).toBe(settled);
   });
 });
 

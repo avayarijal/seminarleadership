@@ -155,6 +155,9 @@ export const CHART = {
     'Only the three error types present in every memo are compared. Round 2 used a different, harder document, so the two rounds do not measure improvement against each other — the totals on the board rank the groups, they do not show the room getting better or worse.',
   round1: 'Round 1',
   round2: 'Round 2',
+  // The comparison's row header. The error type moved out of the bar and into its own
+  // column when the two rounds went side by side, so the column needs naming.
+  errorTypeColumn: 'Error type',
   /**
    * Why there is nothing here, kept for whoever picks this up rather than for the wall:
    *

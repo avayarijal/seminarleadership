@@ -18,7 +18,7 @@ elsewhere has already caused two sections to go missing once (spec 1.8.1).
 
 **Phase 17 is complete.** Specification at 1.9.
 
-480 tests pass across 35 files, in two Vitest projects — `worker` (the Durable Object, the API
+487 tests pass across 35 files, in two Vitest projects — `worker` (the Durable Object, the API
 and the pure client modules, in the real Workers runtime) and `ui` (React screens in jsdom,
 plus every test that touches the filesystem). `npm run typecheck` and `npm run build:client`
 are clean.
@@ -31,6 +31,19 @@ scores except on a release-gated board". The narrowing was done by adding an end
 guardrail test rather than by loosening the existing one: `/presenter` is still nine fields
 and `drill/test/guardrails.spec.ts` is unchanged by this phase. If a later change seems to
 want rule 4 relaxed again, that is the pattern to follow.
+
+**`/console/chart` is now a spread, not a column.** The bars, the board and the comparison
+sit in panels across the width of a projector instead of stacking down the console's 860px
+reading column, and the comparison reads across a row — one error type, round 1 and round 2
+side by side — instead of as two stacked bars per type. The reason is the debrief itself: the
+presenter says "this is what the room caught, this is who caught it" and points at both, and
+scrolling between them in front of the class was the thing to remove. The arrangement is
+decided in `theme.css` by width, the same way /drill's is (D28), on its own 1100px breakpoint
+so the 900px decision that governs the participant layout stays the only one of its kind in
+that file — `test/ui/drill-layout.spec.tsx` slices the stylesheet at it. Below 1100px the
+panels stack and nothing is lost. The trap line was kept with the bars: it is the
+false-accusation half of the marking scheme and the whole reason the memos carry true claims
+that look invented.
 
 **Nothing is deployed.** The Worker has never been pushed to Cloudflare and the Gemini secret
 has never been set. DEPLOY.md is written and unrehearsed — the first deploy will be the first
@@ -128,10 +141,24 @@ announcing. Not resolved further because the alternative — excluding degraded 
 ranking — silently removes a group from a prize it might have won, which is worse than a
 presenter reading a marker.
 
-**The chart needed reopening to pick up a late report.** Fixed in `4640ddc`: the console bumps
-a revision on every realtime event and the open chart re-reads its counts, saying so on screen
-when a report arrived after it opened. Recorded because the failure was invisible — a projected
-chart that is quietly one report stale looks exactly like a correct one.
+**The chart needed reopening to pick up a late report.** Fixed twice. `4640ddc` made the
+console bump a revision on every realtime event and had the open chart re-read its counts,
+saying so on screen when a report arrived after it opened. That was not enough, and the
+failure was seen in testing: a group's report landed after release, the group was holding it,
+and the projected chart read "0 of 1 reports counted" for the rest of the debrief. The
+revision only moves when a realtime event arrives, and §10.5 has no event for a report
+landing — deliberately, because one would hand a participant device the signal it needs to
+jump the release gate (G3). Nothing could tell the chart, so the chart now asks: it re-reads
+the aggregate, the board and the comparison every `CHART_REFRESH_MS` while it is mounted, and
+stops once `reportsCounted` reaches `trioCount`. This also covers the fallback path in
+`shared/realtime.ts`, where a blocked WebSocket means no event reaches the console at all and
+the revision never moves for the whole seminar. Covered by two tests in
+`test/ui/console.spec.tsx`. The same change clears a stale error on a successful fetch, so one
+dropped request no longer leaves the error screen up on the wall permanently.
+
+Recorded at length because the failure was invisible from the console — a projected chart that
+is quietly one report stale looks exactly like a correct one, and the first fix looked like it
+had closed the gap.
 
 **Round lengths and coach budgets are estimates.** D23's 480/360 and 4/3 have never been run
 against a real room. They are session parameters with no defaults baked into code, so B11 can

@@ -347,3 +347,32 @@
   .app-shell-drill .drill-rail .coach-panel { flex: 1 1 auto; min-height: 0; }
   .app-shell-drill .coach-transcript { max-height: none; flex: 1 1 auto; }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   /console/chart — the debrief spread.
+
+   The bars, the board and the comparison are one exhibit read together: the
+   presenter says "this is what the room caught, this is who caught it" and
+   points at both. On a projector there is room for that side by side, and
+   scrolling between them in front of the class is the thing to avoid.
+
+   Appended after the participant block above, and on its own breakpoint, so
+   the 900px decision that governs /drill stays the first and only one of its
+   kind in this file — test/ui/drill-layout.spec.ts slices the file at it.
+
+   1100px, not 900: two panels of bars need more room than two documents do,
+   and a presenter's laptop at 1024 is better served by one column.           */
+
+.console-spread {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+/* The comparison is the closing exhibit (§14.3) and spans whatever it is given. */
+.console-spread-full { grid-column: 1 / -1; }
+
+@media (min-width: 1100px) {
+  .console-spread { grid-template-columns: 1fr 1fr; }
+}

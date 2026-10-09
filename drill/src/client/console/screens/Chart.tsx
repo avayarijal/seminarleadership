@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ApiError,
   type AggregateBar,
@@ -12,36 +12,179 @@ import { Column } from './Chrome';
 import { BOARD, CHART } from '../copy';
 
 /**
- * /console/chart — the pooled result (§14.2) and, once round 2 is out, the closing
- * exhibit (§14.3).
+ * /console/chart — the pooled result (§14.2), the board (§14.4) and, once round 2 is
+ * out, the closing exhibit (§14.3).
+ *
+ * Laid out as panels across the width of a projector rather than down the 860px reading
+ * column the rest of the console uses. The bars and the board are one exhibit, read
+ * together — "this is what the room caught, and this is who caught it" — and a presenter
+ * scrolling between them in front of the class is the thing the layout is for. The
+ * arrangement is decided in theme.css, by width, the same way /drill's is (D28); below
+ * 1100px the panels stack and nothing is lost.
  *
  * Bars are keyed to error type and pooled across whichever memos were in play, which
  * works because the round-1 packs share five types (§15). The denominator is stated,
  * not implied: if a report is missing, the chart says how many were counted rather than
  * quietly dividing by the number of groups in the room.
  */
-const Bar = ({ bar, accent }: { bar: AggregateBar; accent: string }) => {
-  const proportion = bar.outOf > 0 ? bar.caughtCount / bar.outOf : 0;
+
+/**
+ * The spread's width. Wider than the 860px column elsewhere in the console, because two
+ * panels of bars have to sit beside each other and still be read from the back of a room.
+ * Exported so the control below the spread lines up with it rather than guessing.
+ */
+export const SPREAD_MAX = '1400px';
+
+/**
+ * How often the chart asks again while it is on the wall.
+ *
+ * Three seconds is short enough that a presenter standing in front of the screen never
+ * gets as far as wondering whether it is stuck, and long enough to be nothing at all to
+ * a Worker serving one room.
+ */
+export const CHART_REFRESH_MS = 3000;
+
+const Spread = ({ children }: { children: ReactNode }) => (
+  <div
+    style={{
+      maxWidth: SPREAD_MAX,
+      width: '100%',
+      margin: '0 auto',
+      padding: 'var(--space-6) var(--space-4)',
+    }}
+  >
+    <div className="console-spread">{children}</div>
+  </div>
+);
+
+/**
+ * One panel of the spread.
+ *
+ * Lighter than the ground rather than darker, which is what separates a panel from the
+ * page under projector gamma — a surface a shade darker than the wall behind it reads as
+ * a shadow from six metres back.
+ */
+const Panel = ({ full = false, children }: { full?: boolean; children: ReactNode }) => (
+  <section
+    className={full ? 'console-spread-full' : undefined}
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 'var(--space-4)',
+      padding: 'var(--space-6)',
+      background: 'var(--color-neutral-100)',
+      border: '1px solid var(--color-divider)',
+      borderRadius: 'var(--radius-lg)',
+      // Grid children refuse to shrink below their content without this, which is what
+      // lets the comparison table scroll inside its panel instead of widening the page.
+      minWidth: 0,
+    }}
+  >
+    {children}
+  </section>
+);
+
+/**
+ * Every panel is titled the same way and at the same size.
+ *
+ * The three are peers on one screen — none of them is a subsection of another — so none
+ * of them gets a smaller heading than the others.
+ */
+const PanelHeading = ({ title, note, children }: { title: string; note: string; children?: ReactNode }) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+    <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '32px', margin: 0, lineHeight: 1.1 }}>{title}</h2>
+    <p style={{ margin: 0, opacity: 0.72, fontSize: '14.5px' }}>{note}</p>
+    {children}
+  </div>
+);
+
+/** The rail alone. Shared by the stacked bar and the comparison's table cells. */
+const Track = ({ bar, accent }: { bar: AggregateBar; accent: string }) => (
+  <div style={{ height: '22px', borderRadius: '999px', background: 'var(--color-neutral-200)', overflow: 'hidden' }}>
+    <div
+      data-bar={bar.errorType}
+      style={{
+        height: '100%',
+        width: `${(bar.outOf > 0 ? bar.caughtCount / bar.outOf : 0) * 100}%`,
+        background: accent,
+        borderRadius: '999px',
+        transition: 'width 0.6s ease',
+      }}
+    />
+  </div>
+);
+
+/** The round's own bars: the error type over its rail, the count on the right. */
+const Bar = ({ bar, accent }: { bar: AggregateBar; accent: string }) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-3)' }}>
+      <span style={{ fontSize: '17px', fontWeight: 600 }}>{bar.errorType.replace(/_/g, ' ')}</span>
+      <span style={{ fontFamily: 'var(--font-heading)', fontSize: '20px' }}>
+        {CHART.outOf(bar.caughtCount, bar.outOf)}
+      </span>
+    </div>
+    <Track bar={bar} accent={accent} />
+  </div>
+);
+
+/**
+ * The comparison's cell: a rail with its count beside it.
+ *
+ * The error type is not repeated here — it names the row, in its own column — so the two
+ * rounds can be read across rather than hunted for in two separate stacks.
+ */
+const TrackCell = ({ bar, accent }: { bar: AggregateBar; accent: string }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+    <div style={{ flex: 1, minWidth: '90px' }}>
+      <Track bar={bar} accent={accent} />
+    </div>
+    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '20px', flex: 'none' }}>
+      {CHART.outOf(bar.caughtCount, bar.outOf)}
+    </span>
+  </div>
+);
+
+/**
+ * §14.3, the closing exhibit, as a table.
+ *
+ * One row per shared error type with the two rounds side by side. Read across a row and
+ * the question the exhibit asks — did this failure survive a different document — is the
+ * only thing the row can be about. Stacked, the same two bars invited the comparison the
+ * note underneath spends three lines refusing.
+ */
+const Comparison = ({ comparison }: { comparison: ComparisonView }) => {
+  const cell = { padding: 'var(--space-3) var(--space-2)', textAlign: 'left' as const, verticalAlign: 'middle' as const };
+  // Defaulted rather than asserted. The server fills every shared type (§14.3), and a
+  // payload that did not must leave an empty rail on a wall, not throw the screen away.
+  const barFor = (bars: readonly AggregateBar[], errorType: string): AggregateBar =>
+    bars.find((bar) => bar.errorType === errorType) ?? { errorType, caughtCount: 0, outOf: 0 };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-3)' }}>
-        <span style={{ fontSize: '17px', fontWeight: 600 }}>{bar.errorType.replace(/_/g, ' ')}</span>
-        <span style={{ fontFamily: 'var(--font-heading)', fontSize: '20px' }}>
-          {CHART.outOf(bar.caughtCount, bar.outOf)}
-        </span>
-      </div>
-      <div style={{ height: '22px', borderRadius: '999px', background: 'var(--color-neutral-200)', overflow: 'hidden' }}>
-        <div
-          data-bar={bar.errorType}
-          style={{
-            height: '100%',
-            width: `${proportion * 100}%`,
-            background: accent,
-            borderRadius: '999px',
-            transition: 'width 0.6s ease',
-          }}
-        />
-      </div>
+    <div style={{ overflowX: 'auto' }}>
+      <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+        <thead>
+          <tr style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.07em', opacity: 0.6 }}>
+            <th style={{ ...cell, width: '26%' }}>{CHART.errorTypeColumn}</th>
+            <th style={cell}>{CHART.round1}</th>
+            <th style={cell}>{CHART.round2}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {comparison.sharedTypes.map((errorType) => (
+            <tr key={errorType} style={{ borderTop: '1px solid var(--color-divider)' }}>
+              <td style={cell}>
+                <span style={{ fontSize: '17px', fontWeight: 600 }}>{errorType.replace(/_/g, ' ')}</span>
+              </td>
+              <td style={cell}>
+                <TrackCell bar={barFor(comparison.round1, errorType)} accent="var(--color-accent-500)" />
+              </td>
+              <td style={cell}>
+                <TrackCell bar={barFor(comparison.round2, errorType)} accent="var(--color-accent-2-500)" />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 };
@@ -78,7 +221,7 @@ const RoundCell = ({ round }: { round: LeaderboardRound | null }) => {
 };
 
 /**
- * §14.4. The board, below the bars.
+ * §14.4. The board.
  *
  * Why a table: it is read down a column from the back of a room, and the thing a reader
  * wants is one group's row against the others'. Rows are already ranked by the server,
@@ -93,14 +236,10 @@ const Board = ({ view }: { view: LeaderboardView }) => {
   const cell = { padding: '8px var(--space-2)', textAlign: 'left' as const, verticalAlign: 'top' as const };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '26px', margin: 0 }}>{BOARD.heading}</h3>
-        <p style={{ margin: 0, fontSize: '13.5px', opacity: 0.72, maxWidth: '62ch' }}>{BOARD.subheading}</p>
-        {!view.round2Released && (
-          <p style={{ margin: 0, fontSize: '13px', opacity: 0.7 }}>{BOARD.awaitingRound2}</p>
-        )}
-      </div>
+    <>
+      <PanelHeading title={BOARD.heading} note={BOARD.subheading}>
+        {!view.round2Released && <p style={{ margin: 0, fontSize: '13px', opacity: 0.7 }}>{BOARD.awaitingRound2}</p>}
+      </PanelHeading>
 
       {rows.length === 0 ? (
         <p style={{ margin: 0, opacity: 0.7 }}>{BOARD.empty}</p>
@@ -179,7 +318,7 @@ const Board = ({ view }: { view: LeaderboardView }) => {
             : BOARD.tiedLine(view.winners)}
         </p>
       )}
-    </div>
+    </>
   );
 };
 
@@ -207,6 +346,7 @@ export const Chart = ({
   const [boardFailed, setBoardFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [updated, setUpdated] = useState(false);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -214,6 +354,9 @@ export const Chart = ({
       .aggregate(sessionId, round)
       .then((loaded) => {
         if (cancelled) return;
+        // Cleared on success. The chart retries by itself now, so a single blip on venue
+        // wifi must not leave the error screen up for the rest of the debrief.
+        setError(null);
         setView((previous) => {
           // A quiet note, not an animation: bars redrawing under a room's eyes reads as
           // the chart being unsure of itself.
@@ -254,7 +397,27 @@ export const Chart = ({
     return () => {
       cancelled = true;
     };
-  }, [api, sessionId, round, comparisonAvailable, revision]);
+  }, [api, sessionId, round, comparisonAvailable, revision, tick]);
+
+  /**
+   * The chart asks again, until every report is counted.
+   *
+   * `revision` moves only when a realtime event arrives, and §10.5 has no event for a
+   * report landing — deliberately, because one would hand a participant device the
+   * signal it needs to jump the release gate (G3). The presenter screen therefore
+   * cannot be told that a late report finished; it has to ask. This also covers the
+   * fallback path in shared/realtime.ts, where a blocked WebSocket means no event
+   * reaches this client at all and `revision` never moves for the whole seminar.
+   *
+   * It stops once `reportsCounted` reaches `trioCount`: the round's bars cannot change
+   * after that, and a projected screen should not keep a timer running for nothing.
+   */
+  const complete = view !== null && view.reportsCounted >= view.trioCount;
+  useEffect(() => {
+    if (complete) return;
+    const timer = setInterval(() => setTick((previous) => previous + 1), CHART_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [complete]);
 
   if (error) {
     return (
@@ -277,82 +440,66 @@ export const Chart = ({
   const trapTotal = view.trueClaimFlagCount;
 
   return (
-    <Column>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '32px', margin: 0 }}>{CHART.heading}</h2>
-        <p style={{ margin: 0, opacity: 0.72 }}>{CHART.subheading}</p>
-        {updated && (
-          <p data-updated style={{ margin: 0, fontSize: '13px', opacity: 0.7 }}>
-            {CHART.updated}
-          </p>
-        )}
-        {view.reportsCounted !== view.trioCount && (
-          <p data-partial style={{ margin: 0, fontSize: '13px', color: 'var(--color-accent-700)' }}>
-            {CHART.partial(view.reportsCounted, view.trioCount)}
-          </p>
-        )}
-      </div>
+    <Spread>
+      <Panel>
+        <PanelHeading title={CHART.heading} note={CHART.subheading}>
+          {updated && (
+            <p data-updated style={{ margin: 0, fontSize: '13px', opacity: 0.7 }}>
+              {CHART.updated}
+            </p>
+          )}
+          {view.reportsCounted !== view.trioCount && (
+            <p data-partial style={{ margin: 0, fontSize: '13px', color: 'var(--color-accent-700)' }}>
+              {CHART.partial(view.reportsCounted, view.trioCount)}
+            </p>
+          )}
+        </PanelHeading>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        {view.bars.map((bar) => (
-          <Bar key={bar.errorType} bar={bar} accent="var(--color-accent-500)" />
-        ))}
-      </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          {view.bars.map((bar) => (
+            <Bar key={bar.errorType} bar={bar} accent="var(--color-accent-500)" />
+          ))}
+        </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', fontSize: '14.5px' }}>
-        <span
-          style={{
-            width: '12px',
-            height: '12px',
-            borderRadius: '999px',
-            background: 'var(--color-accent-2-500)',
-            flex: 'none',
-          }}
-        />
-        <span>{trapTotal === 0 ? CHART.noTrap : CHART.trapLine(trapTotal)}</span>
-      </div>
+        {/* The false-accusation half of the marking scheme. It is the whole reason the
+            memos carry claims that are true and look invented, so it stays on the wall
+            next to the catches rather than being something the presenter remembers. */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', fontSize: '14.5px' }}>
+          <span
+            style={{
+              width: '12px',
+              height: '12px',
+              borderRadius: '999px',
+              background: 'var(--color-accent-2-500)',
+              flex: 'none',
+            }}
+          />
+          <span>{trapTotal === 0 ? CHART.noTrap : CHART.trapLine(trapTotal)}</span>
+        </div>
+      </Panel>
 
-      {board && <Board view={board} />}
+      {board && (
+        <Panel>
+          <Board view={board} />
+        </Panel>
+      )}
+      {/* No heading on this one. The copy already names the board, and titling a panel
+          that has no board in it reads from the back of a room as a board with nothing
+          in it — which is a different and worse claim about the groups' work. */}
       {boardFailed && !board && (
-        <p data-board-failed style={{ margin: 0, fontSize: '13.5px', opacity: 0.7 }}>
-          {BOARD.unavailable}
-        </p>
+        <Panel>
+          <p data-board-failed style={{ margin: 0, fontSize: '13.5px', opacity: 0.7 }}>
+            {BOARD.unavailable}
+          </p>
+        </Panel>
       )}
 
       {comparison && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '26px', margin: 0 }}>
-              {CHART.comparisonHeading}
-            </h3>
-            <p style={{ margin: 0, fontSize: '13.5px', opacity: 0.72, maxWidth: '62ch' }}>{CHART.comparisonNote}</p>
-          </div>
-
-          {comparison.sharedTypes.map((errorType) => {
-            const one = comparison.round1.find((bar) => bar.errorType === errorType)!;
-            const two = comparison.round2.find((bar) => bar.errorType === errorType)!;
-            return (
-              <div key={errorType} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <span style={{ fontSize: '17px', fontWeight: 600 }}>{errorType.replace(/_/g, ' ')}</span>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                    <span style={{ width: '70px', fontSize: '13px', opacity: 0.7 }}>{CHART.round1}</span>
-                    <div style={{ flex: 1 }}>
-                      <Bar bar={one} accent="var(--color-accent-500)" />
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                    <span style={{ width: '70px', fontSize: '13px', opacity: 0.7 }}>{CHART.round2}</span>
-                    <div style={{ flex: 1 }}>
-                      <Bar bar={two} accent="var(--color-accent-2-500)" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <Panel full>
+          <PanelHeading title={CHART.comparisonHeading} note={CHART.comparisonNote} />
+          <Comparison comparison={comparison} />
+        </Panel>
       )}
-    </Column>
+    </Spread>
   );
 };

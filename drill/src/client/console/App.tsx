@@ -7,7 +7,7 @@ import { Setup } from './screens/Setup';
 import { Handover } from './screens/Handover';
 import { Lobby } from './screens/Lobby';
 import { Live } from './screens/Live';
-import { Chart } from './screens/Chart';
+import { Chart, SPREAD_MAX } from './screens/Chart';
 import { AUTH, CHART } from './copy';
 
 /**
@@ -252,7 +252,16 @@ export const App = ({ api, search }: { api?: ConsoleApi; search?: string } = {})
       )}
 
       {state && state.phase === 'released' && (
-        <div style={{ maxWidth: '860px', margin: '0 auto var(--space-6)', padding: '0 var(--space-4)' }}>
+        // The chart is a wide spread, so its control centres under it rather than
+        // hanging off a 860px column's left edge halfway across the wall.
+        <div
+          style={{
+            maxWidth: view === 'chart' ? SPREAD_MAX : '860px',
+            margin: '0 auto var(--space-6)',
+            padding: '0 var(--space-4)',
+            ...(view === 'chart' ? { display: 'flex', justifyContent: 'center' } : {}),
+          }}
+        >
           <button type="button" className="btn btn-secondary" onClick={() => setView(view === 'chart' ? 'live' : 'chart')}>
             {view === 'chart' ? CHART.back : CHART.open}
           </button>
