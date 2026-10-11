@@ -35,7 +35,11 @@ The same text for all four scenarios. Stored per scenario as `instructions`.
 > sheet that disproves it, or the absence that undermines it.
 >
 > One rule of the game, stated openly: **not everything suspicious is wrong.** Your job is to
-> verify, not to suspect. Flags without evidence count against you.
+> verify, not to suspect. A flag with no evidence scores nothing — but it never costs you a
+> point. Flagging a claim that turns out to be correct does.
+>
+> You are not expected to get through the whole memo. A few careful checks are worth more
+> than a long list of guesses.
 >
 > The coach in the chat window will answer questions about method — what to check and how — but it
 > cannot tell you whether any claim is right or wrong, and it will not do any checking for you.

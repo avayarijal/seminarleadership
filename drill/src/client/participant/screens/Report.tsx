@@ -10,6 +10,31 @@ import { Column, ErrorNote } from './Chrome';
  * compares one group to another, and nothing says the memo has been checked or is safe to
  * send. No arrangement of catches earns that, and the screen must not imply it.
  */
+/**
+ * What the group actually did, in counts.
+ *
+ * No denominator: "3 of 5" is read as 60% by people who sit exams, and the number of
+ * planted errors is deliberately never stated before the reveal. The Missed section
+ * below already shows everything that was left, so nothing is hidden by leaving the
+ * total out — it just is not pre-divided into a grade.
+ */
+const plural = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
+
+const tally = (report: { caught: unknown[]; falseAccusations: unknown[] }): string => {
+  const parts = [`${plural(report.caught.length, 'caught', 'caught')}`];
+  if (report.falseAccusations.length > 0) {
+    parts.push(
+      `${plural(report.falseAccusations.length, 'flag on a claim that checked out', 'flags on claims that checked out')}`,
+    );
+  }
+  return parts.join(' · ');
+};
+
+/** True when the penalties outran the catches and the floor (§14.1) did the rest. */
+const floored = (report: { caught: unknown[]; falseAccusations: unknown[]; score: number }): boolean =>
+  report.score === 0 && report.falseAccusations.length > report.caught.length;
+
 const SECTION: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
@@ -248,9 +273,13 @@ export const Report = ({
         <div style={{ fontFamily: 'var(--font-heading)', fontSize: '46px', lineHeight: 1 }}>
           {report.score > 0 ? `+${report.score}` : report.score}
         </div>
-        <div style={{ fontSize: '12px', opacity: 0.6 }}>
-          +1 caught with evidence · 0 flag without evidence · −1 false accusation
-        </div>
+        {/* This line used to restate the scoring rule — "+1 caught with evidence · 0 flag
+            without evidence · −1 false accusation" — directly under the group's own
+            number, where it reads as their tally. It is their tally now. */}
+        <div style={{ fontSize: '12px', opacity: 0.6 }}>{tally(report)}</div>
+        {floored(report) && (
+          <div style={{ fontSize: '12px', opacity: 0.6 }}>A round does not score below zero.</div>
+        )}
       </div>
 
       <button type="button" className="btn btn-primary btn-block" onClick={onOpenReveal}>

@@ -333,22 +333,20 @@ describe('the coach panel (§13)', () => {
 });
 
 describe('submitting', () => {
-  it('surfaces a 422 with the named flags highlighted and keeps the dialog open', async () => {
+  /**
+   * §10.4, revised. A blank flag used to disable Submit on the device and earn a 422
+   * from the server. Both are gone: the group is told what the blank flag will cost and
+   * is left to decide, because it is the one that can see the clock.
+   */
+  it('warns about a blank flag and lets the group submit anyway', async () => {
     const incomplete = flag({ id: 'f9', claim: 'Still to justify', evidence: '' });
+    let submitted = false;
     const { api } = recordingApi((call) => {
       if (call.path.endsWith('/documents')) return { status: 200, body: documents() };
       if (call.path.endsWith('/flags')) return { status: 200, body: { flags: [incomplete] } };
       if (call.path.endsWith('/submit')) {
-        return {
-          status: 422,
-          body: {
-            error: {
-              code: 'flags_missing_evidence',
-              message: "Every flag needs evidence. That's the whole game.",
-              flagIds: ['f9'],
-            },
-          },
-        };
+        submitted = true;
+        return { status: 200, body: { submittedAt: 1, submittedBy: 'trio' } };
       }
       return { status: 404, body: { error: { code: 'not_found', message: 'no' } } };
     });
@@ -359,49 +357,44 @@ describe('submitting', () => {
     fireEvent.click(screen.getByRole('button', { name: /Submit catch list/ }));
     const dialog = await screen.findByRole('dialog');
 
-    // The client blocks it first (§10.4 wants the 422 to be a backstop).
-    expect(within(dialog).getByRole('button', { name: 'Submit' })).toHaveProperty('disabled', true);
-    expect(within(dialog).getByText(/One flag still has no evidence/)).toBeTruthy();
+    const submitButton = within(dialog).getByRole('button', { name: 'Submit' }) as HTMLButtonElement;
+    expect(submitButton.disabled).toBe(false);
+    expect(within(dialog).getByText(/One flag has no evidence and will score nothing/)).toBeTruthy();
+    expect(within(dialog).getByText(/will not count against you/)).toBeTruthy();
+
+    // The row is marked while the group decides, rather than after a refusal.
+    expect(container.querySelector('[data-flag-id="f9"]')?.getAttribute('data-highlighted')).toBe('true');
+
+    fireEvent.click(submitButton);
+    await waitFor(() => expect(submitted).toBe(true));
   });
 
-  it('highlights exactly the flagIds the server named', async () => {
-    // A flag the client considers complete, refused by the server anyway. That is the
-    // backstop §10.4 asks for: the client's check is defence in depth, not the authority.
-    const looksFine = flag({ id: 'f7', claim: 'Revenue total', evidence: 'Cited on the fact sheet.' });
+  /**
+   * The marks used to come from the server naming flags in a 422. They now come from
+   * what the device already knows, so this asserts the device marks the right rows and
+   * leaves the rest alone.
+   */
+  it('marks only the flags that have no evidence', async () => {
+    const complete = flag({ id: 'f7', claim: 'Revenue total', evidence: 'Cited on the fact sheet.' });
+    const blank = flag({ id: 'f8', claim: 'Headcount', evidence: '' });
     const { api } = recordingApi((call) => {
       if (call.path.endsWith('/documents')) return { status: 200, body: documents() };
-      if (call.path.endsWith('/flags')) return { status: 200, body: { flags: [looksFine, flag({ id: 'f8' })] } };
-      if (call.path.endsWith('/submit')) {
-        return {
-          status: 422,
-          body: {
-            error: {
-              code: 'flags_missing_evidence',
-              message: "Every flag needs evidence. That's the whole game.",
-              flagIds: ['f7'],
-            },
-          },
-        };
-      }
+      if (call.path.endsWith('/flags')) return { status: 200, body: { flags: [complete, blank] } };
+      if (call.path.endsWith('/submit')) return { status: 200, body: { submittedAt: 1, submittedBy: 'trio' } };
       return { status: 404, body: { error: { code: 'not_found', message: 'no' } } };
     });
 
     const { container } = render(<Drill api={api} state={trioState()} onChanged={noop} />);
     await screen.findByText('Revenue total');
 
-    fireEvent.click(screen.getByRole('button', { name: /Submit catch list/ }));
-    const dialog = await screen.findByRole('dialog');
-    const submitButton = within(dialog).getByRole('button', { name: 'Submit' }) as HTMLButtonElement;
-    expect(submitButton.disabled).toBe(false);
-    fireEvent.click(submitButton);
-
-    await waitFor(() =>
-      expect(container.querySelector('[data-flag-id="f7"]')?.getAttribute('data-highlighted')).toBe('true'),
-    );
+    // Nothing is marked until the group is actually deciding.
     expect(container.querySelector('[data-flag-id="f8"]')?.getAttribute('data-highlighted')).toBe('false');
-    // Still open: a refused submit is not a submit.
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(screen.getAllByText(/Every flag needs evidence/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Submit catch list/ }));
+    await screen.findByRole('dialog');
+
+    expect(container.querySelector('[data-flag-id="f8"]')?.getAttribute('data-highlighted')).toBe('true');
+    expect(container.querySelector('[data-flag-id="f7"]')?.getAttribute('data-highlighted')).toBe('false');
   });
 });
 

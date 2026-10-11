@@ -171,7 +171,12 @@ export const resolveReport = (input: {
     falseAccusations,
     unevidenced,
     unresolved,
-    score: caught.length - falseAccusations.length,
+    // Floored at zero (D15, revised). Every false accusation still costs its point —
+    // capping the penalty instead would make flagging everything pay — but a group does
+    // not finish below nothing, on a report it reads about its own work and on a board
+    // projected in front of the room. The floor only ever catches a group that flagged
+    // more true claims than it caught errors.
+    score: Math.max(0, caught.length - falseAccusations.length),
     degraded: false,
     discarded,
   };

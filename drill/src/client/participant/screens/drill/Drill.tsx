@@ -45,7 +45,6 @@ export const Drill = ({
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [highlightedFlagIds, setHighlightedFlagIds] = useState<string[]>([]);
 
   const frozen = state.submittedAt !== null;
 
@@ -130,16 +129,13 @@ export const Drill = ({
   const submit = async (): Promise<void> => {
     setBusy(true);
     setSubmitError(null);
-    setHighlightedFlagIds([]);
     try {
       await api.submit(trioId);
       setConfirmOpen(false);
       onChanged();
     } catch (caught) {
-      // The dialog stays open: a refused submit is not a submit (§10.4).
-      if (caught instanceof ApiError && caught.code === 'flags_missing_evidence') {
-        setHighlightedFlagIds(caught.flagIds ?? []);
-      }
+      // The dialog stays open: a refused submit is not a submit (§10.4). The server no
+      // longer refuses one for missing evidence, so nothing here reads error.flagIds.
       setSubmitError(describe(caught));
     } finally {
       setBusy(false);
@@ -159,6 +155,16 @@ export const Drill = ({
     span && documents ? documents.documentB[span.para]?.[span.sentence] ?? null : null;
 
   const incomplete = flagsMissingEvidence(flags);
+
+  /**
+   * Which rows the catch list marks.
+   *
+   * This used to be filled from the 422's `flagIds` — the server naming the flags that
+   * had blocked the submit. Nothing refuses a submit for missing evidence now, so the
+   * marks come from what the device already knows, and they appear while the group is
+   * deciding rather than after it has been told no.
+   */
+  const highlightedFlagIds = confirmOpen ? incomplete.map((flag) => flag.id) : [];
 
   return (
     <>
@@ -268,7 +274,6 @@ export const Drill = ({
                 disabled={frozen}
                 onClick={() => {
                   setSubmitError(null);
-                  setHighlightedFlagIds([]);
                   setConfirmOpen(true);
                 }}
               >
@@ -295,12 +300,14 @@ export const Drill = ({
             <div className="dialog-title">Submit as final?</div>
             <div className="dialog-body">
               Submitting {flagCountLabel(flags.length)} as final — you can't edit after this. Submit?
+              {/* A warning, not a gate. It says what the cost is and lets the group
+                  decide — they are the ones who can see the clock. */}
               {incomplete.length > 0 && (
                 <p style={{ marginTop: 'var(--space-3)', color: 'var(--color-accent-700)', fontWeight: 600 }}>
                   {incomplete.length === 1
-                    ? 'One flag still has no evidence.'
-                    : `${incomplete.length} flags still have no evidence.`}{' '}
-                  Every flag needs evidence. That's the whole game.
+                    ? 'One flag has no evidence and will score nothing.'
+                    : `${incomplete.length} flags have no evidence and will score nothing.`}{' '}
+                  They will not count against you. Submit anyway?
                 </p>
               )}
               {submitError && (
@@ -316,7 +323,7 @@ export const Drill = ({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={busy || incomplete.length > 0}
+                disabled={busy}
                 onClick={() => void submit()}
               >
                 Submit

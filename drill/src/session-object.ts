@@ -777,30 +777,12 @@ export class SessionObject extends DurableObject<Env> {
     const trioRound = rows[0] as { id: string; submittedAt: number | null; submittedBy: SubmittedBy | null } | undefined;
     if (!trioRound) return err('not_found', 'That group has no round in progress.', 404);
 
-    // A deliberate submit requires every flag to carry evidence — that is the whole
-    // point of the exercise. The timer never applies this: D9 captures whatever exists
-    // at 0:00, and an unfinished flag must not be able to block a group's submission.
-    if (input.by === 'trio' && trioRound.submittedAt === null) {
-      const incomplete = this.sql
-        .exec(
-          'SELECT id, evidence FROM flags WHERE trioRoundId = ? ORDER BY createdAt ASC, rowid ASC',
-          trioRound.id,
-        )
-        .toArray()
-        // Trimmed in JS, not SQL: SQLite's trim() strips spaces only, so a flag holding
-        // just a newline would slip past a trim(evidence) = '' test.
-        .filter((row) => String(row['evidence']).trim() === '')
-        .map((row) => String(row['id']));
-
-      if (incomplete.length > 0) {
-        return err(
-          'flags_missing_evidence',
-          "Every flag needs evidence. That's the whole game.",
-          422,
-          incomplete,
-        );
-      }
-    }
+    // A deliberate submit used to be refused while any flag had empty evidence (§10.4).
+    // It is not any more. The refusal arrived at the one moment it could not be acted
+    // on — a group with seconds left, sent back to fill boxes — and it was enforcing a
+    // rule the marking already enforces by itself: an unevidenced flag scores 0 whether
+    // it was blocked or not. The warning stays, on the device, before the request; the
+    // block does not. The timer path never had this rule anyway (D9).
 
     // Idempotent: an already-submitted round keeps its original time and author.
     const alreadySubmitted = trioRound.submittedAt !== null;

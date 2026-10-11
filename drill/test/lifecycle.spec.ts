@@ -390,14 +390,10 @@ describe('the alarm has one write path', () => {
         await instance.createFlag({ trioId: trios[0]!, claim: 'still typing', evidence: '', source: 'typed' }),
       );
 
-      // The evidence rule is enforced inside submitTrioRound: a deliberate submit is
-      // refused while that flag is blank.
-      expect(expectErr(await instance.submitTrioRound({ trioId: trios[0]!, by: 'trio' })).code).toBe(
-        'flags_missing_evidence',
-      );
+      // A deliberate submit is no longer refused for a blank flag (§10.4), so this
+      // group stays unsubmitted only because nobody has pressed anything.
 
-      // The timer goes through the same method and is exempt (D9), so the alarm
-      // submits it anyway. If that branch ever stops being timer-only, this fails.
+      // The timer takes whatever exists at 0:00 (D9), blank flag and all.
       const outcome = await instance.onAlarm();
       expect(outcome.autoSubmitted).toBe(2);
       expect(outcome.phase).toBe('auditing');

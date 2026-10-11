@@ -146,6 +146,47 @@ and the presenter team may find a memo nobody took. §14.2's bars are unaffected
 denominator is per error type and counts only the groups whose memo carried it. Accepted as the
 price of the choice being real; the card counts are the only nudge applied.
 
+**Four easing changes landed after the first trial run, untested with a room.** The trial showed a
+group that found three of five errors and scored 0; these follow the marking change that preceded
+them, and none has been in front of participants.
+
+- *The instructions said something false.* "Flags without evidence count against you" — unevidenced
+  scores 0 and costs nothing; only a flag on a TRUE claim is −1. The brief said the same thing in
+  its own words. Both now say which is which. A group that flags less than it found because the
+  rules overstated the penalty is the exact failure this invites.
+- *An expectation, with no number in it.* "You are not expected to get through the whole memo. A few
+  careful checks are worth more than a long list of guesses." The count of planted errors is
+  deliberately never stated: all four scenarios are 5 errors + 3 true, so disclosing it once in
+  round 1 discloses round 2 as well.
+- *A deliberate submit is no longer refused for missing evidence (§10.4).* The 422 and the disabled
+  button are gone; the confirm dialog warns and the catch list marks the rows while the group
+  decides. The refusal arrived at the one moment it could not be acted on.
+- *The round score floors at zero (§14.1).* Each false accusation still costs its point — capping
+  the penalty instead would make flagging everything profitable — but no group finishes below
+  nothing on a report about its own work or on a projected board.
+- *The report shows the group's tally, not the scoring rule.* The line under the score used to read
+  "+1 caught with evidence · 0 flag without evidence · −1 false accusation", directly beneath their
+  own number, where it reads as a tally. It is one now: "3 caught · 1 flag on a claim that checked
+  out". No denominator — "3 of 5" is read as a grade, and the total is not disclosed before the
+  reveal anyway.
+
+**Reason chips are parked, not rejected.** The plan was to replace the evidence box with tappable
+plain-English reasons. It was dropped before any code because a fixed chip list is a search
+strategy: "the cause is invented" finds the manufactured-causation claim in fifteen seconds, and the
+list pre-empts the round-1 debrief, which is where the room is meant to discover §15's vocabulary
+for itself. The tension is structural — a chip carrying enough signal to separate right-reason from
+wrong-reason necessarily enumerates the failure modes. If it is revived, the version to build is
+**round 2 only**, where the taxonomy is already public from round 1's report and the board.
+
+**G1's answer-data sweep false-positives on ordinary prose.** `test/documents.spec.ts` greps the
+serialised documents payload for the substring `claims`, which is both the JSON key it is hunting
+and an ordinary English word. The new instructions had to be reworded around it ("a few careful
+checks", not "a few claims checked properly"). The guardrail was left alone deliberately — it is
+strictly safe, just blunt — but the next piece of participant copy using the word will trip it too.
+The fix, if it is ever worth it, is to assert the absence of the *key* structurally and keep the
+substring sweep for `groundTruth`, `errorType` and `memoSpan`, which are camelCase and cannot
+collide with prose.
+
 **The loosened marking bar is not calibrated against live model output (§14.1).** The first
 trial run found a group that identified three of Rimu's five planted errors, wrote a bare
 error-type label as evidence for each, and scored 0. Two separate things were wrong and both

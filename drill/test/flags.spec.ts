@@ -312,53 +312,46 @@ describe('evidence is required on a deliberate submit, never on the timer', () =
       return value === null ? null : Number(value);
     });
 
-  it('rejects a manual submit while a flag has no evidence, and does not submit', async () => {
-    const { sessionId, a } = await seed();
-    const complete = (await (await createFlag(a, { claim: 'has evidence', evidence: 'here it is', source: 'tap' })).json<{
-      flag: Flag;
-    }>()).flag;
-    const blank = (await (await createFlag(a, { claim: 'still typing', evidence: '', source: 'typed' })).json<{
-      flag: Flag;
-    }>()).flag;
-
-    const response = await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken);
-    expect(response.status).toBe(422);
-
-    const body = await response.json<{ error: { code: string; message: string; flagIds: string[] } }>();
-    expect(body.error.code).toBe('flags_missing_evidence');
-    expect(body.error.message).toBe("Every flag needs evidence. That's the whole game.");
-    expect(body.error.flagIds).toEqual([blank.id]);
-    expect(body.error.flagIds).not.toContain(complete.id);
-
-    expect(await submittedAtFor(sessionId, a.trioId)).toBeNull();
-  });
-
-  it('counts whitespace-only evidence as missing', async () => {
-    const { a } = await seed();
-    await createFlag(a, { claim: 'spaces', evidence: '   ', source: 'typed' });
-    await createFlag(a, { claim: 'newline', evidence: '\n\t', source: 'typed' });
-
-    const response = await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken);
-    expect(response.status).toBe(422);
-    expect((await response.json<{ error: { flagIds: string[] } }>()).error.flagIds).toHaveLength(2);
-  });
-
-  it('lets the timer submit the very same state', async () => {
+  /**
+   * This used to be a 422 `flags_missing_evidence` (§10.4). It is now allowed, and the
+   * warning lives on the device instead — the refusal arrived at the one moment a group
+   * could not act on it, and it enforced a rule the marking enforces by itself.
+   */
+  it('lets a manual submit through while a flag has no evidence', async () => {
     const { sessionId, a } = await seed();
     await createFlag(a, { claim: 'has evidence', evidence: 'here it is', source: 'tap' });
     await createFlag(a, { claim: 'still typing', evidence: '', source: 'typed' });
 
-    expect((await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken)).status).toBe(422);
+    const response = await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken);
+    expect(response.status).toBe(200);
+    expect(await submittedAtFor(sessionId, a.trioId)).toBeGreaterThan(0);
+  });
 
-    // 0:00. D9 takes whatever exists.
-    await runInDurableObject(objectFor(sessionId), async (instance) => {
-      const outcome = await instance.onAlarm();
-      expect(outcome.autoSubmitted).toBeGreaterThan(0);
-    });
+  it('lets whitespace-only evidence through too, and keeps it as it stands', async () => {
+    const { a } = await seed();
+    await createFlag(a, { claim: 'spaces', evidence: '   ', source: 'typed' });
+    await createFlag(a, { claim: 'newline', evidence: '\n\t', source: 'typed' });
 
+    expect((await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken)).status).toBe(200);
+    // Stored verbatim: the audit agent decides what an empty box is worth, not the API.
+    expect((await listFlags(a)).map((flag) => flag.evidence)).toEqual(['   ', '\n\t']);
+  });
+
+  /**
+   * This was "lets the timer submit the very same state", and it read the manual path's
+   * 422 against the timer path's acceptance. With the 422 gone there is no contrast left
+   * to draw — and the alarm assertion would have gone on passing against the other
+   * groups in the seed, which is worse than failing. What is still worth holding is that
+   * a deliberate submit captures a half-written flag exactly as it stands.
+   */
+  it('captures a half-written flag exactly as it stands on a deliberate submit', async () => {
+    const { sessionId, a } = await seed();
+    await createFlag(a, { claim: 'has evidence', evidence: 'here it is', source: 'tap' });
+    await createFlag(a, { claim: 'still typing', evidence: '', source: 'typed' });
+
+    expect((await call('POST', `/trios/${a.trioId}/submit`, undefined, a.trioToken)).status).toBe(200);
     expect(await submittedAtFor(sessionId, a.trioId)).toBeGreaterThan(0);
 
-    // And the half-written flag was captured as it stood.
     const kept = await listFlags(a);
     expect(kept.map((flag) => flag.evidence)).toEqual(['here it is', '']);
   });

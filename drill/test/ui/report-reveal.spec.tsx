@@ -75,7 +75,7 @@ describe('/report', () => {
       return { status: 200, body: report(over) };
     });
 
-  it('renders every outcome in §14.1 order, with the scoring rule', async () => {
+  it('renders every outcome in §14.1 order, with the group\'s own tally', async () => {
     render(<Report api={ready()} state={trioState()} onOpenReveal={noop} />);
 
     expect(await screen.findByText('Audit report')).toBeTruthy();
@@ -88,8 +88,39 @@ describe('/report', () => {
     expect(body.indexOf('Unevidenced')).toBeLessThan(body.indexOf('Unresolved'));
     expect(body.indexOf('Unresolved')).toBeLessThan(body.indexOf('Score'));
 
-    expect(screen.getByText(/\+1 caught with evidence · 0 flag without evidence · −1 false accusation/)).toBeTruthy();
+    // The line under the score used to restate the scoring rule, directly beneath the
+    // group's own number, where it reads as their tally. It is their tally now.
+    expect(screen.getByText('1 caught · 1 flag on a claim that checked out')).toBeTruthy();
+    expect(screen.queryByText(/\+1 caught with evidence/)).toBeNull();
+    // 1 − 1 = 0 honestly, so the floor is not mentioned.
+    expect(screen.queryByText(/does not score below zero/)).toBeNull();
     expect(screen.getByText('You logged 4 flags and traced 3 of them to the fact sheet.')).toBeTruthy();
+  });
+
+  /**
+   * The floor (§14.1) only engages when the penalties outran the catches, and then the
+   * arithmetic on screen stops adding up on its own — two false accusations against one
+   * catch is −1, and the group is shown 0. Say so rather than leave them to wonder.
+   */
+  it('says a round does not go below zero when the floor did the work', async () => {
+    render(
+      <Report
+        api={ready({
+          caught: [],
+          falseAccusations: [
+            { flagId: 'f2', claim: 'the 35% headcount', claimId: 'k1', groundTruth: '20 to 27 is exactly 35%.' },
+            { flagId: 'f5', claim: 'the losses', claimId: 'k3', groundTruth: '9 to 4 is a 56% fall.' },
+          ],
+          score: 0,
+        })}
+        state={trioState()}
+        onOpenReveal={noop}
+      />,
+    );
+
+    await screen.findByText('Audit report');
+    expect(screen.getByText('0 caught · 2 flags on claims that checked out')).toBeTruthy();
+    expect(screen.getByText('A round does not score below zero.')).toBeTruthy();
   });
 
   it('shows the trio its own words against a caught error', async () => {
@@ -156,7 +187,10 @@ describe('/report', () => {
     const words = (document.body.textContent ?? '').trim().split(/\s+/).length;
     // "Around 250 words" is guidance for the rendered screen, which is where it belongs:
     // a report nobody finishes reading in a debrief is not developmental.
-    expect(words).toBeGreaterThan(80);
+    // Was 80. The report lost a few words when the scoring rule under the score became
+    // the group's actual tally, which is shorter. The bound is a smoke test against a
+    // report that rendered almost nothing, and 70 still catches that.
+    expect(words).toBeGreaterThan(70);
     expect(words).toBeLessThan(400);
   });
 

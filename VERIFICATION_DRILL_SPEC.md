@@ -758,11 +758,16 @@ unsaved fragment would grade as Unevidenced and score nothing, so capturing it w
 machinery in exchange for a worse report. The drill screen says so plainly rather than letting it
 surprise anyone.
 
-**On deliberate submit — empty evidence is refused.** `POST /trios/:id/submit` with `by: 'trio'`
-returns 422 `flags_missing_evidence` when any flag's evidence is empty after trimming, with
-`flagIds` naming them, and the message *"Every flag needs evidence. That's the whole game."*
-`submittedAt` is not set. The participant form should also block this before the request is made, so
-the 422 is a backstop rather than the primary experience.
+**On deliberate submit — empty evidence goes through, with a warning.** No submit is refused for
+missing evidence. The confirm dialog names how many flags have none, says they will score nothing
+and that they cost nothing, and lets the group decide; the catch list marks those rows while the
+dialog is open.
+
+This was a 422 `flags_missing_evidence`, with the client disabling the submit button to match. Both
+are gone. The refusal arrived at the one moment it could not be acted on — a group with seconds left
+is sent back to fill boxes — and it enforced a rule the marking already enforces by itself: an
+unevidenced flag scores 0 whether the submit was blocked or not. The error code stays in §10's
+vocabulary unused rather than being removed, because removing it is a wire change for no gain.
 
 **On timer submit — empty evidence goes through.** D9 captures whatever exists at 0:00 and must
 never be blocked by an incomplete flag. Those flags are submitted as they are and the audit agent
@@ -1014,6 +1019,12 @@ that round's coach conversation. The audit agent is the **only** component that 
 | **Unevidenced** | Names a planted error, but evidence is absent, is bare assertion, or gives a reason belonging to a different failure | 0 |
 | **False accusation** | Names any claim with status TRUE (D17) | −1 |
 | **Unresolved** | Matches no claim | 0 |
+
+**The round score is `caught − false accusations`, floored at zero.** Every false accusation still
+costs its point; what the floor removes is a negative total. Capping the penalty instead was
+considered and rejected — it would make flagging everything profitable. The floor only ever engages
+for a group that flagged more true claims than it caught errors, and it exists because that group's
+number appears on a report about its own work and on a board projected in front of the room.
 
 **Missed** = every ERROR claim the group put **no flag against at all**, shown with its ground truth.
 Not "no *caught* flag": a claim the group named but could not support appears under Unevidenced, and

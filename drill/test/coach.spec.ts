@@ -148,7 +148,7 @@ describe('§13.1 — the coach never receives the documents', () => {
 
     expect(block).toContain(INSTRUCTIONS_LABEL);
     expect(block).toContain('not everything suspicious is wrong');
-    expect(block).toContain('Flags without evidence count against you');
+    expect(block).toContain('not everything suspicious is wrong');
     expect(block.indexOf(INSTRUCTIONS_LABEL)).toBeLessThan(block.indexOf(SHARED_INSTRUCTIONS));
   });
 

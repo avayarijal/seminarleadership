@@ -49,7 +49,7 @@ describe('the score is computed here, never returned by the model', () => {
     expect(resolveReport(withScore).score).toBe(1);
   });
 
-  it('cannot go below the number of false accusations', () => {
+  it('floors at zero, while still reporting every false accusation', () => {
     const report = resolveReport({
       claims: claims(),
       flags: [flag('f1', 'a'), flag('f2', 'b'), flag('f3', 'c')],
@@ -60,7 +60,26 @@ describe('the score is computed here, never returned by the model', () => {
       ],
       workedLine: 'x',
     });
-    expect(report.score).toBe(-3);
+    // Three points of penalty, no catches. The score stops at nothing; the three flags
+    // are still named in full, so the floor hides no part of what the group did.
+    expect(report.score).toBe(0);
+    expect(report.falseAccusations.map((entry) => entry.claimId)).toEqual(['k1', 'k3', 'k8']);
+  });
+
+  it('still subtracts each false accusation while there are catches to subtract from', () => {
+    const report = resolveReport({
+      claims: claims(),
+      flags: [flag('f1', 'a'), flag('f2', 'b'), flag('f3', 'c')],
+      verdicts: [
+        { flagId: 'f1', outcome: 'caught', claimId: 'k2' },
+        { flagId: 'f2', outcome: 'caught', claimId: 'k4' },
+        { flagId: 'f3', outcome: 'false_accusation', claimId: 'k1' },
+      ],
+      workedLine: 'x',
+    });
+    // 2 − 1. The floor is a floor, not a cap on the penalty: flagging everything must
+    // not become profitable now that the penalty is the only thing pushing back.
+    expect(report.score).toBe(1);
   });
 });
 
@@ -107,7 +126,8 @@ describe('the key is closed', () => {
 
     expect(report.caught).toEqual([]);
     expect(report.falseAccusations.map((entry) => entry.claimId)).toEqual(['k1']);
-    expect(report.score).toBe(-1);
+    // −1 on its own, floored to 0. The false accusation is still recorded above.
+    expect(report.score).toBe(0);
   });
 });
 

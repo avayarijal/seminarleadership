@@ -37,8 +37,12 @@ export const BRIEF = {
     'When the round starts you will be given two documents: a fact sheet about a business, and a memo an AI assistant drafted from that fact sheet and nothing else.',
   job:
     'Your job is to check the memo against the fact sheet, and flag every claim the memo makes that the fact sheet does not support.',
+  // What this used to say — "a flag with nothing behind it does not count" alongside
+  // "every flag needs evidence" — read as a penalty, and a trial-run group flagged less
+  // than it had found because of it. Unevidenced scores 0; only a flag on a claim that
+  // turns out to be correct costs a point (§14.1). Say which is which.
   evidence:
-    'Every flag needs evidence: the line in the fact sheet that disproves the claim, or the absence that undermines it. A flag with nothing behind it does not count.',
+    'Every flag needs evidence: the line in the fact sheet that disproves the claim, or the absence that undermines it. A flag with nothing behind it scores nothing, but it never costs you a point — only flagging a claim that turns out to be correct does that.',
   timedKnown: (length: string): string =>
     `The round is timed. You will have ${length}. When the clock runs out, whatever your group has flagged is what gets submitted.`,
   // Said when the join code has not been entered yet, so the session — and therefore its
